@@ -20,7 +20,7 @@ export function GuideSource({
     <section className="guide-preview" aria-label="Sample source">
       <div className="guide-preview-head">
         <h3>{source.name}</h3>
-        <Badge>Fictional CSV</Badge>
+        <Badge>Sample CSV</Badge>
       </div>
       <div className="table-wrap">
         <table className="guide-source-table">
@@ -83,7 +83,7 @@ export function GuideDashboard({
           <h3>{dashboard.name}</h3>
           <p>{reportingMonth}</p>
         </div>
-        <Badge>Fictional data</Badge>
+        <Badge>Sample data</Badge>
       </div>
       <div className="guide-preview-metrics" aria-live="polite">
         {dashboard.kpiResults.map((result) => (

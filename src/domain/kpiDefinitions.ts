@@ -147,6 +147,12 @@ const restaurant = [
   "delivery-share",
 ];
 export function recommendKpis(scenario: Scenario): KpiDefinition[] {
+  if (scenario === "custom")
+    return KPI_DEFINITIONS.map((definition) => ({
+      ...definition,
+      requiredInputs: [...definition.requiredInputs],
+      target: undefined,
+    }));
   const ids =
     scenario === "restaurant"
       ? restaurant

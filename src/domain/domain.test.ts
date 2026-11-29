@@ -7,26 +7,30 @@ import {
 } from "./calculations";
 import { KPI_DEFINITIONS, recommendKpis } from "./kpiDefinitions";
 import { suggestMappings } from "./mappingRules";
-import { createSampleSources, getDefaultRanges } from "./sampleScenarios";
+import {
+  createSampleSources,
+  getDefaultRanges,
+  getMonthRanges,
+} from "./sampleScenarios";
 import { generateWarnings } from "./warningRules";
 import type {
   DataMapping,
   DataSource,
   KpiDefinition,
-  Scenario,
+  SampleScenario,
 } from "./models";
 
-function fixture(scenario: Scenario = "restaurant") {
+function fixture(scenario: SampleScenario = "restaurant") {
   const sources = createSampleSources(scenario),
     definitions = recommendKpis(scenario),
-    ranges = getDefaultRanges(sources);
+    ranges = getMonthRanges("2026-10-01");
   const mappings: DataMapping[] = suggestMappings(sources, definitions).map(
     (m) => ({ ...m, status: "confirmed" as const }),
   );
   return { sources, definitions, mappings, ...ranges };
 }
 const definition = (id: string) => KPI_DEFINITIONS.find((k) => k.id === id)!;
-function result(id: string, scenario: Scenario = "restaurant") {
+function result(id: string, scenario: SampleScenario = "restaurant") {
   const f = fixture(scenario);
   return calculateKpi(
     definition(id),
@@ -37,6 +41,33 @@ function result(id: string, scenario: Scenario = "restaurant") {
   );
 }
 describe("deterministic fixed formulas", () => {
+  it.each([
+    ["restaurant", "revenue", 120000, 132600],
+    ["consulting", "consulting-revenue", 86000, 109000],
+  ] as const)(
+    "includes August and November revenue for %s",
+    (scenario, kpi, august, november) => {
+      const { sources, mappings } = fixture(scenario);
+      const latest = getDefaultRanges(sources);
+      expect(latest.dateRange).toEqual({
+        start: "2026-11-01",
+        end: "2026-11-30",
+      });
+      expect(latest.comparisonPeriod.start).toBe("2026-10-01");
+      expect(
+        calculateKpi(definition(kpi), sources, mappings, latest.dateRange)
+          .value,
+      ).toBe(november);
+      expect(
+        calculateKpi(
+          definition(kpi),
+          sources,
+          mappings,
+          getMonthRanges("2026-08-01").dateRange,
+        ).value,
+      ).toBe(august);
+    },
+  );
   it("sums only the selected month and exposes the comparison and source operands", () => {
     const value = result("revenue");
     expect(value.value).toBe(128400);
@@ -295,10 +326,12 @@ describe("guarded input and missing-data behavior", () => {
       ...definition("revenue"),
       id: "custom",
       custom: true,
+      formulaKey: "custom",
+      requiredInputs: [],
     };
     const value = calculateKpi(custom, f.sources, f.mappings, f.dateRange);
     expect(value.value).toBeUndefined();
-    expect(value.qualityNotes.join(" ")).toContain("metadata only");
+    expect(value.qualityNotes.join(" ")).toContain("Add a calculated KPI");
   });
   it("accepts only finite unambiguous numbers and valid ISO dates", () => {
     for (const value of [

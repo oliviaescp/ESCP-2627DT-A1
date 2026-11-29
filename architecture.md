@@ -561,7 +561,7 @@ Overview opens the practice guide, fictional samples, or saved dashboards. Setup
 
 ### KPI selection
 
-Display recommended KPI definitions. Allow selection, removal, ordering, and basic target entry. Custom KPIs may be added as metadata but do not need a formula builder.
+Display recommended KPI definitions or the full library for a blank custom dashboard. Allow selection, removal, ordering, and target entry. Custom KPIs sum or average one numeric column using a confirmed date mapping from the same file.
 
 ### Upload
 

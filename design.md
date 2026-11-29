@@ -78,6 +78,10 @@ The creation flow uses a visible step indicator, choice cards, labeled inputs, a
 
 The practice guide uses a full-screen dialog on phones and a two-column layout on larger screens. Keep the exercise and its changing preview together. Show progress, inline validation, and Back, Continue, and Pause actions. Save a practice dashboard only when the user chooses to open a copy.
 
+Restore the walkthrough after a refresh. Offer standalone exercises in the dates and filters panel and in KPI evidence, with the original panel available after the exercise closes.
+
+In warning details, place the reviewed checkbox and follow-up note near the explanation. The review export uses a compact print layout with the dashboard name, periods, filters, KPI values, warning follow-ups, and source columns.
+
 ## Sources, settings, and privacy
 
 Show source files as compact rows or cards with the original filename, format, validation status, period, and an accessible detail action. Wrap long filenames rather than allowing horizontal overflow.

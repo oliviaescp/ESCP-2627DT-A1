@@ -1,0 +1,193 @@
+import { createPortal } from "react-dom";
+import { Sheet } from "../components/Sheet";
+import { Icon } from "../components/Icon";
+import { formatMetric } from "../domain/calculations";
+import { activeFilters, filterLabel } from "../domain/filters";
+import type { Dashboard } from "../domain/models";
+import { getWarningReview } from "../domain/warningReviews";
+
+const shorten = (text: string, max: number) => {
+  const clean = text.trim().replace(/\s+/g, " ");
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+};
+
+const status = {
+  "on-track": "On track",
+  watch: "Watch",
+  critical: "Needs attention",
+  unavailable: "Unavailable",
+};
+
+export function ReviewExport({
+  dashboard,
+  onClose,
+}: {
+  dashboard: Dashboard;
+  onClose: () => void;
+}) {
+  const kpis = dashboard.kpiResults.slice(0, 4);
+  const priorities = { high: 0, medium: 1, low: 2 };
+  const warnings = dashboard.warnings
+    .map((warning) => ({
+      warning,
+      review: getWarningReview(dashboard, warning),
+    }))
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.review?.note)) - Number(Boolean(a.review?.note)) ||
+        priorities[a.warning.priority] - priorities[b.warning.priority],
+    )
+    .slice(0, 3);
+  const filters = activeFilters(dashboard.filters);
+  const filterSummary = filters
+    .map(({ field, values }) => {
+      const visible = values.slice(0, 3).map((value) => shorten(value, 22));
+      if (values.length > visible.length)
+        visible.push(`+${values.length - visible.length} more`);
+      return `${filterLabel(field)}: ${visible.join(", ")}`;
+    })
+    .join(" · ");
+  const references = new Map<string, Set<string>>();
+  for (const ref of [
+    ...kpis.flatMap((kpi) => kpi.sourceReferences),
+    ...warnings.flatMap(({ warning }) => warning.sourceReferences),
+  ]) {
+    if (!references.has(ref.sourceName))
+      references.set(ref.sourceName, new Set());
+    references.get(ref.sourceName)!.add(ref.field);
+  }
+
+  return createPortal(
+    <Sheet
+      className="review-export-sheet"
+      title="Export review"
+      scrollLabel="Review preview"
+      onClose={onClose}
+      footer={
+        <div className="actions">
+          <button className="secondary" onClick={onClose}>
+            Close
+          </button>
+          <button className="primary" onClick={() => window.print()}>
+            <Icon name="download" /> Print or save PDF
+          </button>
+        </div>
+      }
+    >
+      <article className="review-document" aria-label="Dashboard review">
+        <header>
+          <p className="eyebrow">
+            dAIshi · Dashboard review
+            {dashboard.sources.some((source) => source.isSample)
+              ? " · Includes sample data"
+              : ""}
+          </p>
+          <h2>{shorten(dashboard.name, 100)}</h2>
+          <p>
+            <strong>Decision</strong>{" "}
+            {shorten(dashboard.context.goal, 190) || "No decision recorded"}
+          </p>
+        </header>
+        <dl className="review-context">
+          <div>
+            <dt>Reporting period</dt>
+            <dd>
+              {dashboard.dateRange.start} – {dashboard.dateRange.end}
+            </dd>
+          </div>
+          <div>
+            <dt>Comparison period</dt>
+            <dd>
+              {dashboard.comparisonPeriod.start} –{" "}
+              {dashboard.comparisonPeriod.end}
+            </dd>
+          </div>
+          <div>
+            <dt>Active filters</dt>
+            <dd>{shorten(filterSummary, 220) || "All records"}</dd>
+          </div>
+        </dl>
+        <section>
+          <h3>Key findings</h3>
+          {kpis.length ? (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">KPI</th>
+                  <th scope="col">Current</th>
+                  <th scope="col">Previous</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kpis.map((kpi) => (
+                  <tr key={kpi.id}>
+                    <th scope="row">{shorten(kpi.name, 56)}</th>
+                    <td>{formatMetric(kpi.value, kpi.unit, true)}</td>
+                    <td>{formatMetric(kpi.previousValue, kpi.unit, true)}</td>
+                    <td>{status[kpi.status]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>No KPIs selected.</p>
+          )}
+          {dashboard.kpiResults.length > kpis.length && (
+            <small>
+              Showing {kpis.length} of {dashboard.kpiResults.length} KPIs in
+              dashboard order.
+            </small>
+          )}
+        </section>
+        <section>
+          <h3>Warnings and follow-ups</h3>
+          {warnings.length ? (
+            <ul>
+              {warnings.map(({ warning, review }) => (
+                <li key={warning.id}>
+                  <strong>{shorten(warning.title, 100)}</strong> ·{" "}
+                  {review?.reviewedAt ? "Reviewed" : "Open"}
+                  <p>
+                    {shorten(
+                      warning.changedValues[0] ?? warning.explanation,
+                      150,
+                    )}
+                  </p>
+                  {review?.note && (
+                    <p>
+                      <strong>Next check</strong> {shorten(review.note, 140)}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No warnings in this view.</p>
+          )}
+          {dashboard.warnings.length > warnings.length && (
+            <small>
+              Showing {warnings.length} of {dashboard.warnings.length} warnings.
+            </small>
+          )}
+        </section>
+        <section>
+          <h3>Source references</h3>
+          {references.size > 0 ? (
+            <ul>
+              {[...references].map(([file, fields]) => (
+                <li key={file}>
+                  <strong>{shorten(file, 75)}</strong> ·{" "}
+                  {shorten([...fields].join(", "), 88)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No confirmed sources in this view.</p>
+          )}
+        </section>
+      </article>
+    </Sheet>,
+    document.body,
+  );
+}

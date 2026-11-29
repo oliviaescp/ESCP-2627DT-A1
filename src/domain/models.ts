@@ -1,4 +1,20 @@
-export type Scenario = "restaurant" | "consulting";
+export type SampleScenario = "restaurant" | "consulting";
+export type Scenario = SampleScenario | "custom";
+export type GuideLesson = "filters" | "evidence";
+export type GuidePractice = {
+  scenario: SampleScenario | null;
+  metrics: string[];
+  revenueField: string;
+  reportingMonth: string;
+  project: string;
+  inspected: string;
+  answer: string;
+};
+export type GuideProgress = {
+  step: number;
+  open: boolean;
+  practice: GuidePractice;
+};
 export type DateRange = { start: string; end: string };
 export type DashboardFilters = Record<string, string | string[]>;
 export type UserContext = {
@@ -101,6 +117,7 @@ export type Warning = {
   caveats: string[];
   possibleNextStep?: string;
 };
+export type WarningReview = { note: string; reviewedAt?: string };
 export type Draft = {
   context: UserContext;
   assumptions: Assumption[];
@@ -116,6 +133,7 @@ export type Dashboard = Draft & {
   name: string;
   kpiResults: KpiResult[];
   warnings: Warning[];
+  warningReviews?: Record<string, WarningReview>;
   createdAt: string;
   updatedAt: string;
   chartType: "line" | "bar";

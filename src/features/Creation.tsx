@@ -20,6 +20,11 @@ import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 const steps = ["context", "kpis", "upload", "mapping", "generating"];
 const stepLabels = ["Decision", "KPIs", "Data", "Review"];
+const scenarios = [
+  ["custom", "Custom", "Start with an empty dashboard"],
+  ["restaurant", "Restaurant", "Sales, food costs, and repeat customers"],
+  ["consulting", "Consulting", "Projects, delivery, and team capacity"],
+] as const;
 const titles = [
   "Start with a decision",
   "What matters to you?",
@@ -40,7 +45,7 @@ export function Creation() {
   const [goalError, setGoalError] = useState(false);
   useEffect(() => {
     if (!draft) {
-      patch({ draft: newDraft(), draftStep: 0 });
+      patch({ draft: newDraft("custom"), draftStep: 0 });
       navigate("/onboarding/context", { replace: true });
     }
   }, []);
@@ -119,9 +124,10 @@ export function Creation() {
       definitions,
       mappings: mergeMappings(draft.sources, definitions),
       assumptions:
-        draft.assumptions.length === 1 &&
-        draft.assumptions[0]?.expectedOutcome ===
-          previous.assumptions[0].expectedOutcome
+        !draft.assumptions.length ||
+        (draft.assumptions.length === 1 &&
+          draft.assumptions[0]?.expectedOutcome ===
+            previous.assumptions[0]?.expectedOutcome)
           ? fresh.assumptions
           : draft.assumptions,
     });
@@ -226,7 +232,7 @@ export function Creation() {
       update({ mappings: mergeMappings(draft.sources, draft.definitions) });
     }
     if (index === 2 && !draft.sources.length) {
-      setError("Load fictional sample data or choose a CSV/XLSX file.");
+      setError("Choose at least one CSV or XLSX file.");
       return;
     }
     if (index === 3) {
@@ -329,24 +335,19 @@ export function Creation() {
       {index === 0 && (
         <div className="stack">
           <p className="subtitle">
-            Pick a scenario for recommended KPIs. Then name the decision you
-            want to track.
+            Start with a blank dashboard or choose a template for recommended
+            KPIs.
           </p>
           <div className="choice-grid">
-            {(["restaurant", "consulting"] as const).map((s) => (
+            {scenarios.map(([s, label, description]) => (
               <button
                 key={s}
                 className={`choice ${draft.context.scenario === s ? "selected" : ""}`}
                 aria-pressed={draft.context.scenario === s}
                 onClick={() => setScenario(s)}
               >
-                <span className="choice-mark">
-                  {s === "restaurant" ? "R" : "C"}
-                </span>
-                <strong>
-                  {s === "restaurant" ? "Restaurant" : "Consulting"}
-                </strong>
-                <small>Fictional {s} scenario</small>
+                <strong>{label}</strong>
+                <small>{description}</small>
               </button>
             ))}
           </div>
@@ -391,8 +392,7 @@ export function Creation() {
               </small>
             ) : (
               <small id="goal-hint">
-                Required. For example, “Decide whether to open a second
-                location.”
+                Required. For example, “Reduce returns this quarter.”
               </small>
             )}
           </label>
@@ -444,9 +444,6 @@ export function Creation() {
               </label>
             </div>
           </details>
-          <p className="notice">
-            Use fictional data only. The prototype runs in this browser.
-          </p>
         </div>
       )}
       {index === 1 && (
@@ -583,17 +580,16 @@ export function Creation() {
       {index === 2 && (
         <div className="stack">
           <p>
-            Load a fictional sample or choose your own fictional CSV or XLSX
-            files. Next you’ll check which columns feed each KPI.
+            Choose CSV or XLSX files. Next you’ll match the columns to each KPI.
           </p>
-          <button className="secondary" disabled={busy} onClick={loadSample}>
-            {draft.sources.length ? "Replace sources with" : "Load"} fictional{" "}
-            {draft.context.scenario} data
-          </button>
+          {draft.context.scenario !== "custom" && (
+            <button className="secondary" disabled={busy} onClick={loadSample}>
+              {draft.sources.length ? "Replace with" : "Load"}{" "}
+              {draft.context.scenario} sample data
+            </button>
+          )}
           <p className="notice">
-            CSV or XLSX · 2 MB per file · 5,000 rows per file · 5 files per
-            dashboard. Legacy XLS is not supported. XLSX expansion is limited to
-            20 MB / 1,000 archive entries. Raw files are not retained.
+            Up to 5 files per dashboard · 2 MB and 5,000 rows per file
           </p>
           <label className="field">
             Choose CSV or XLSX files
@@ -613,7 +609,7 @@ export function Creation() {
             <div key={s.id} className="panel stack">
               <strong>{s.name}</strong>
               <Badge status={s.isSample ? "sample" : "unavailable"}>
-                {s.isSample ? "Fictional sample" : "Local upload"}
+                {s.isSample ? "Sample data" : "Uploaded file"}
               </Badge>
               <p>
                 {s.rowCount} rows · {s.fieldNames.length} fields
@@ -712,10 +708,9 @@ export function Creation() {
           {draft.definitions.map((k) => (
             <section className="panel stack" key={k.id}>
               <h3>{k.name}</h3>
-              {k.custom ? (
+              {k.custom && !k.requiredInputs.length ? (
                 <p className="notice">
-                  Metadata only — no formula is defined. This KPI will be
-                  unavailable.
+                  Add a calculated KPI to track this measure.
                 </p>
               ) : (
                 draft.mappings
@@ -888,12 +883,13 @@ function CustomKpi({ onAdd }: { onAdd: (k: KpiDefinition) => void }) {
   const [description, setDescription] = useState("");
   const [unit, setUnit] = useState<KpiDefinition["unit"]>("number");
   const [period, setPeriod] = useState<KpiDefinition["period"]>("month");
+  const [formulaKey, setFormulaKey] = useState("sum");
   return (
     <div className="panel stack">
       <h3>Custom KPI definition</h3>
-      <p className="notice">
-        Metadata only. This prototype has no custom formula builder and will
-        never invent a value.
+      <p>
+        Choose how to calculate this KPI. You’ll select its numeric column when
+        you review the source.
       </p>
       <label className="field">
         Custom KPI name
@@ -910,6 +906,16 @@ function CustomKpi({ onAdd }: { onAdd: (k: KpiDefinition) => void }) {
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
+      </label>
+      <label className="field">
+        Calculation
+        <select
+          value={formulaKey}
+          onChange={(e) => setFormulaKey(e.target.value)}
+        >
+          <option value="sum">Sum</option>
+          <option value="mean">Average</option>
+        </select>
       </label>
       <label className="field">
         Unit
@@ -945,8 +951,8 @@ function CustomKpi({ onAdd }: { onAdd: (k: KpiDefinition) => void }) {
             period,
             custom: true,
             category: "operational",
-            formulaKey: "custom",
-            requiredInputs: [],
+            formulaKey,
+            requiredInputs: ["value"],
             direction: "higher-is-better",
             warningThreshold: 5,
             criticalThreshold: 10,

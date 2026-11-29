@@ -8,6 +8,7 @@ import {
   filterValues,
 } from "../domain/filters";
 import { parseDate, validRange } from "../domain/calculations";
+import { getMonthRanges, reportingMonthLabel } from "../domain/sampleScenarios";
 import type {
   Dashboard,
   DashboardFilters as Selections,
@@ -27,25 +28,10 @@ function showPeriod(range: DateRange) {
     : "Unavailable";
 }
 
-function monthRanges(end: string, months: number) {
-  const year = Number(end.slice(0, 4));
-  const month = Number(end.slice(5, 7));
-  const iso = (offset: number, day: number) =>
-    new Date(Date.UTC(year, month - 1 + offset, day))
-      .toISOString()
-      .slice(0, 10);
-  return {
-    dateRange: { start: iso(1 - months, 1), end: iso(1, 0) },
-    comparisonPeriod: {
-      start: iso(1 - 2 * months, 1),
-      end: iso(1 - months, 0),
-    },
-  };
-}
+type PeriodChoice = ReturnType<typeof getMonthRanges> & { label: string };
 
 function availablePeriods({ sources, mappings }: Dashboard) {
-  let first = "";
-  let last = "";
+  const sourceMonths = new Set<string>();
   for (const source of sources) {
     const dateFields = [
       ...new Set(
@@ -65,17 +51,24 @@ function availablePeriods({ sources, mappings }: Dashboard) {
         )
       : [source.period?.start, source.period?.end];
     for (const date of dates) {
-      if (!date) continue;
-      if (!first || date < first) first = date;
-      if (!last || date > last) last = date;
+      if (date) sourceMonths.add(`${date.slice(0, 7)}-01`);
     }
   }
-  if (!last) return [];
-  const latest = { label: "Latest source month", ...monthRanges(last, 1) };
-  const quarter = { label: "Last 3 source months", ...monthRanges(last, 3) };
-  return first.slice(0, 7) <= quarter.dateRange.start.slice(0, 7)
-    ? [latest, quarter]
-    : [latest];
+  const ordered = [...sourceMonths].sort().reverse();
+  const months = ordered.map((month) => ({
+    label: reportingMonthLabel.format(new Date(month)),
+    ...getMonthRanges(month),
+  }));
+  const presets: PeriodChoice[] = [];
+  const [latest] = ordered;
+  if (latest) {
+    presets.push({ ...months[0], label: "Latest source month" });
+    const quarter = getMonthRanges(latest, 3);
+    if (ordered.at(-1)! <= quarter.dateRange.start) {
+      presets.push({ ...quarter, label: "Last 3 source months" });
+    }
+  }
+  return { presets, months };
 }
 
 const samePeriod = (a: DateRange, b: DateRange) =>
@@ -121,15 +114,19 @@ type View = Pick<Dashboard, "dateRange" | "comparisonPeriod" | "filters">;
 function FilterEditor({
   dashboard,
   presets,
+  months,
   options,
   onApply,
   onClose,
+  onGuideHelp,
 }: {
   dashboard: Dashboard;
-  presets: ReturnType<typeof availablePeriods>;
+  presets: PeriodChoice[];
+  months: PeriodChoice[];
   options: ReturnType<typeof filterOptions>;
   onApply: (view: View) => void;
   onClose: () => void;
+  onGuideHelp?: () => void;
 }) {
   const [view, setView] = useState<View>({
     dateRange: dashboard.dateRange,
@@ -149,6 +146,11 @@ function FilterEditor({
     (preset) =>
       samePeriod(view.dateRange, preset.dateRange) &&
       samePeriod(view.comparisonPeriod, preset.comparisonPeriod),
+  );
+  const matchedMonth = months.find(
+    (month) =>
+      samePeriod(view.dateRange, month.dateRange) &&
+      samePeriod(view.comparisonPeriod, month.comparisonPeriod),
   );
   const updatePeriods = (
     periods: Pick<View, "dateRange" | "comparisonPeriod">,
@@ -187,9 +189,16 @@ function FilterEditor({
       title="Dates and filters"
       onClose={onClose}
       footer={
-        <button className="primary" onClick={apply}>
-          Apply to dashboard <Icon name="arrow" />
-        </button>
+        <div className="actions">
+          {onGuideHelp && (
+            <button className="text-button" onClick={onGuideHelp}>
+              Practice dates and filters
+            </button>
+          )}
+          <button className="primary" onClick={apply}>
+            Apply to dashboard <Icon name="arrow" />
+          </button>
+        </div>
       }
     >
       <div className="stack filter-editor">
@@ -208,6 +217,32 @@ function FilterEditor({
                 </button>
               ))}
             </div>
+          )}
+          {months.length > 0 && (
+            <label className="field">
+              Reporting month
+              <select
+                value={matchedMonth?.dateRange.start ?? ""}
+                onChange={(event) => {
+                  const month = months.find(
+                    (choice) => choice.dateRange.start === event.target.value,
+                  );
+                  if (month) updatePeriods(month);
+                }}
+              >
+                <option value="" disabled>
+                  Choose a month
+                </option>
+                {months.map((month) => (
+                  <option
+                    key={month.dateRange.start}
+                    value={month.dateRange.start}
+                  >
+                    {month.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           <div className="filter-period-summary">
             <p>
@@ -339,8 +374,8 @@ function FilterEditor({
             </>
           ) : (
             <p className="subtitle">
-              This data has no category fields. Upload a fictional file with
-              fields such as Location, Channel, or Status to filter by them.
+              This data has no category fields. Upload a file with fields such
+              as Location, Channel, or Status to filter by them.
             </p>
           )}
           {activeFilters(view.filters).length > 0 && (
@@ -358,10 +393,12 @@ export function DashboardFilters({
   dashboard,
   sourceLabel,
   onUpdate,
+  onGuideHelp,
 }: {
   dashboard: Dashboard;
   sourceLabel: string;
   onUpdate: (dashboard: Dashboard) => void;
+  onGuideHelp?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [before, setBefore] = useState<Dashboard["kpiResults"]>();
@@ -370,7 +407,7 @@ export function DashboardFilters({
     () => filterOptions(dashboard.sources, dashboard.mappings),
     [dashboard.sources, dashboard.mappings],
   );
-  const presets = useMemo(
+  const { presets, months } = useMemo(
     () => availablePeriods(dashboard),
     [dashboard.sources, dashboard.mappings],
   );
@@ -380,7 +417,7 @@ export function DashboardFilters({
     (!samePeriod(dashboard.dateRange, presets[0].dateRange) ||
       !samePeriod(dashboard.comparisonPeriod, presets[0].comparisonPeriod));
   const dateChipLabel =
-    presets.find(
+    [...presets, ...months].find(
       (preset) =>
         samePeriod(dashboard.dateRange, preset.dateRange) &&
         samePeriod(dashboard.comparisonPeriod, preset.comparisonPeriod),
@@ -482,12 +519,14 @@ export function DashboardFilters({
         <FilterEditor
           dashboard={dashboard}
           presets={presets}
+          months={months}
           options={options}
           onApply={(view) => {
             changeView(view);
             setOpen(false);
           }}
           onClose={() => setOpen(false)}
+          onGuideHelp={onGuideHelp}
         />
       )}
     </section>

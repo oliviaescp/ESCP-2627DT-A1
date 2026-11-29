@@ -1,8 +1,9 @@
 import { Badge } from "../components/Badge";
+import type { ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { confirmFields, newDraft, withSampleData } from "../app/workflow";
 import { calculateKpi, formatMetric } from "../domain/calculations";
-import type { Dashboard, Scenario } from "../domain/models";
+import type { Dashboard, SampleScenario } from "../domain/models";
 
 function SamplePreview() {
   const draft = withSampleData(newDraft());
@@ -23,7 +24,7 @@ function SamplePreview() {
     <section className="sample-preview" aria-label="Restaurant sample preview">
       <div className="sample-preview-heading">
         <Icon name="trend" size={22} />
-        <Badge>Fictional sample</Badge>
+        <Badge>Sample data</Badge>
       </div>
       <h2>{draft.context.companyOrProject}</h2>
       <p>{result.name}</p>
@@ -57,6 +58,7 @@ function SamplePreview() {
 
 export function Overview({
   dashboards,
+  guide,
   hasDraft,
   onCreate,
   onSample,
@@ -64,9 +66,10 @@ export function Overview({
   onDelete,
 }: {
   dashboards: Dashboard[];
+  guide: ReactNode;
   hasDraft: boolean;
   onCreate: () => void;
-  onSample: (scenario: Scenario) => void;
+  onSample: (scenario: SampleScenario) => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
@@ -77,27 +80,22 @@ export function Overview({
           <div className="welcome-copy">
             <h1>Welcome to dAIshi.</h1>
             <p>
-              Build a KPI dashboard for a restaurant or consulting team and
-              trace each result back to its source.
+              Build a dashboard around the decision you need to make. Choose
+              your KPIs, connect your data, and trace every result to its
+              source.
             </p>
             <button className="primary" onClick={onCreate}>
-              {hasDraft
-                ? "Resume dashboard setup"
-                : "Create your first dashboard"}
+              {hasDraft ? "Resume dashboard setup" : "Create custom dashboard"}
               <Icon name="arrow" />
             </button>
-            <small>
-              Fictional data only. Files and dashboards stay in this browser.
-            </small>
           </div>
           <SamplePreview />
         </section>
+        {guide}
         <section className="sample-start" aria-labelledby="sample-start-title">
           <div>
             <h2 id="sample-start-title">Explore a sample dashboard</h2>
-            <p>
-              Open a dashboard with preset KPIs and confirmed fictional sources.
-            </p>
+            <p>Explore preset KPIs and see how a completed dashboard works.</p>
           </div>
           <div className="actions">
             <button
@@ -132,9 +130,10 @@ export function Overview({
         </div>
         <button className="primary" onClick={onCreate}>
           <Icon name="plus" />{" "}
-          {hasDraft ? "Resume saved setup" : "Create another dashboard"}
+          {hasDraft ? "Resume saved setup" : "Create custom dashboard"}
         </button>
       </div>
+      {guide}
       <div className="saved-grid">
         {dashboards.map((dashboard) => (
           <article className="panel saved-card" key={dashboard.id}>
@@ -144,7 +143,7 @@ export function Overview({
             <small>
               {dashboard.sources.length
                 ? dashboard.sources.every((s) => s.isSample)
-                  ? "Fictional sample"
+                  ? "Sample data"
                   : "Local workspace"
                 : "No sources"}{" "}
               · {dashboard.warnings.length}{" "}

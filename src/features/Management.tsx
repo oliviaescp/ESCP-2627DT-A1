@@ -1,5 +1,11 @@
 import { useState } from "react";
-import type { Dashboard, DataSource, Warning } from "../domain/models";
+import type {
+  Dashboard,
+  DataSource,
+  Warning,
+  WarningReview,
+} from "../domain/models";
+import { getWarningReview } from "../domain/warningReviews";
 import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
@@ -28,10 +34,8 @@ export function SourceDetails({
           {source.status.replaceAll("-", " ")}
         </Badge>
         <p>
-          {source.isSample
-            ? "Fictional sample data"
-            : "Local upload · unverified business information"}{" "}
-          · {source.type.toUpperCase()}
+          {source.isSample ? "Sample data" : "Uploaded file"} ·{" "}
+          {source.type.toUpperCase()}
         </p>
         <p>
           {source.rowCount} rows · {source.fieldNames.length} fields
@@ -44,7 +48,7 @@ export function SourceDetails({
         </p>
         <p>Imported {new Date(source.uploadedAt).toLocaleString()}</p>
         {source.selectedSheet && <p>Sheet: {source.selectedSheet}</p>}
-        <p>Freshness: {source.freshness}. Check dates before acting.</p>
+        <p>Freshness: {source.freshness}</p>
         {source.warnings.length > 0 && (
           <section className="notice">
             <h3>Data quality</h3>
@@ -61,7 +65,6 @@ export function SourceDetails({
           <h3>Row preview</h3>
           <p>
             First {Math.min(20, source.rows.length)} of {source.rowCount} rows.
-            Original files are not retained as downloadable copies.
           </p>
           <div className="stack">
             {source.rows.slice(0, 20).map((row, i) => (
@@ -132,11 +135,9 @@ export function SourcesView({
         <p className="subtitle">The files behind your decisions.</p>
       </header>
       <div className="notice">
-        <strong>Use fictional data only.</strong>
         <p>
-          Files are parsed in this browser. Replacing a source updates the
-          linked dashboards and requires mapping review. Deleting a source makes
-          its dependent KPIs unavailable.
+          Review mappings after replacing a source. Deleting a source affects
+          its linked KPIs.
         </p>
       </div>
       {error && (
@@ -174,9 +175,7 @@ export function SourcesView({
                         : "watch"
                   }
                 >
-                  {s.isSample
-                    ? "Fictional sample"
-                    : s.status.replaceAll("-", " ")}
+                  {s.isSample ? "Sample data" : s.status.replaceAll("-", " ")}
                 </Badge>
               </div>
             </div>
@@ -264,25 +263,40 @@ export function SourcesView({
 export function AlertsView({
   dashboards,
   onReviewSource,
+  onSaveReview,
 }: {
   dashboards: Dashboard[];
   onReviewSource: (id: string) => void;
+  onSaveReview: (
+    dashboard: Dashboard,
+    warning: Warning,
+    review: WarningReview,
+  ) => void;
 }) {
-  const [selected, setSelected] = useState<Warning | null>(null);
+  const [selected, setSelected] = useState<{
+    dashboardId: string;
+    warningId: string;
+  } | null>(null);
   const rank = { high: 0, medium: 1, low: 2 };
   const warnings = dashboards
     .flatMap((d) => d.warnings.map((w) => ({ dashboard: d, warning: w })))
     .sort((a, b) => rank[a.warning.priority] - rank[b.warning.priority]);
+  const active = warnings.find(
+    ({ dashboard, warning }) =>
+      dashboard.id === selected?.dashboardId &&
+      warning.id === selected.warningId,
+  );
   return (
     <div className="stack">
       <header className="page-heading">
         <p className="eyebrow">Important changes</p>
         <h1>Alerts</h1>
-        <p className="subtitle">Evidence first. Your judgment always.</p>
+        <p className="subtitle">
+          Review changes and track follow-ups across your dashboards.
+        </p>
       </header>
       <p>
-        {warnings.length} rule-based warnings across {dashboards.length} saved
-        dashboards.
+        {warnings.length} warnings across {dashboards.length} saved dashboards.
       </p>
       {!warnings.length && (
         <section className="panel">
@@ -305,27 +319,28 @@ export function AlertsView({
             }
           >
             {w.priority} priority
+            {getWarningReview(d, w)?.reviewedAt && " · Reviewed"}
           </Badge>
           <h2>{w.title}</h2>
           <p>{w.explanation}</p>
           <p>
             {d.name} · {d.dateRange.start} – {d.dateRange.end}
           </p>
-          <button className="secondary" onClick={() => setSelected(w)}>
+          <button
+            className="secondary"
+            onClick={() => setSelected({ dashboardId: d.id, warningId: w.id })}
+          >
             Review warning <Icon name="arrow" />
           </button>
         </article>
       ))}
-      <div className="human-note">
-        <strong>Warnings are signals, not decisions.</strong>
-        <p>
-          Rules compare confirmed inputs with targets. They cannot establish
-          causation or make business recommendations on your behalf.
-        </p>
-      </div>
-      {selected && (
+      {active && (
         <WarningDetails
-          warning={selected}
+          warning={active.warning}
+          review={getWarningReview(active.dashboard, active.warning)}
+          onSaveReview={(review) =>
+            onSaveReview(active.dashboard, active.warning, review)
+          }
           onClose={() => setSelected(null)}
           onReviewSource={onReviewSource}
         />
@@ -367,15 +382,9 @@ export function SettingsView({
         </label>
       </section>
       <section className="panel stack">
-        <h2>Local workspace</h2>
+        <h2>Workspace storage</h2>
         <p>
-          Dashboards, confirmed mappings, and small parsed datasets are saved in
-          this browser’s localStorage. They are available only on this device
-          and browser, and may be lost if browser storage is cleared or evicted.
-        </p>
-        <p>
-          Raw files are not retained as downloadable originals. Keep your own
-          copies. Private browsing may prevent saving.
+          Dashboards, imported rows, and follow-ups are saved in this browser.
         </p>
         {storageMessage && (
           <p role="status" className="notice">
@@ -385,34 +394,6 @@ export function SettingsView({
         <button className="danger" onClick={() => setConfirm(true)}>
           <Icon name="trash" /> Clear local workspace
         </button>
-      </section>
-      <section className="panel stack">
-        <h2>Prototype privacy</h2>
-        <div className="human-note">
-          <strong>Use fictional data only.</strong>
-          <p>Sample and uploaded data stay in this browser.</p>
-        </div>
-        <p>
-          CSV and XLSX parsing, KPI calculations, mapping suggestions, and
-          warning explanations run locally. No files are sent to an AI service,
-          database, or backend.
-        </p>
-        <p>
-          This prototype has no accounts, authentication, multi-user
-          authorization, encrypted data storage, live synchronization, or
-          production retention controls. It does not claim GDPR compliance.
-        </p>
-        <p>
-          Local deterministic rules suggest mappings and explain calculated
-          facts. There is no external AI model. You remain responsible for
-          checking the evidence and making decisions.
-        </p>
-        <h3>Future privacy policy</h3>
-        <p>
-          A production privacy policy, consent controls, access controls, and
-          retention/deletion processes must be defined before using real
-          customer data.
-        </p>
       </section>
       {confirm && (
         <Sheet
@@ -437,9 +418,8 @@ export function SettingsView({
           }
         >
           <p>
-            This deletes all saved dashboards, source rows, mappings, and draft
-            selections from this browser. You can load fictional samples again.
-            This cannot restore your original uploaded files.
+            This deletes dashboards, imported rows, follow-ups, and saved setup
+            from this browser.
           </p>
         </Sheet>
       )}

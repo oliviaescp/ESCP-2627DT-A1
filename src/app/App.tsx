@@ -17,11 +17,19 @@ import {
   removeSource,
   withSampleData,
 } from "./workflow";
-import type { Dashboard, Draft, Scenario } from "../domain/models";
+import type {
+  Dashboard,
+  Draft,
+  GuideLesson,
+  SampleScenario,
+  Warning,
+  WarningReview,
+} from "../domain/models";
+import { getWarningReview, warningReviewKey } from "../domain/warningReviews";
 import { parseFile, createDataSource } from "../infrastructure/parsers";
 import { Creation } from "../features/Creation";
 import { Overview } from "../features/Overview";
-import { QuickGuide } from "../features/QuickGuide";
+import { GuideHelp, QuickGuide } from "../features/QuickGuide";
 import { DashboardView } from "../features/DashboardView";
 import {
   AlertsView,
@@ -38,7 +46,15 @@ export default function App() {
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [guideHelp, setGuideHelp] = useState<{
+    lesson: GuideLesson;
+    scenario: SampleScenario;
+    path: string;
+  } | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    setGuideHelp((help) => (help?.path === location.pathname ? help : null));
+  }, [location.pathname]);
   useEffect(() => {
     const changed = () => setOnline(navigator.onLine);
     window.addEventListener("online", changed);
@@ -68,7 +84,11 @@ export default function App() {
   }, [state.theme]);
   const create = () => {
     if (!state.draft)
-      patch({ draft: newDraft(), draftStep: 0, editingDashboardId: null });
+      patch({
+        draft: newDraft("custom"),
+        draftStep: 0,
+        editingDashboardId: null,
+      });
     navigate(
       `/onboarding/${["context", "kpis", "upload", "mapping", "generating"][state.draft ? Math.min(state.draftStep, 3) : 0]}`,
     );
@@ -80,7 +100,7 @@ export default function App() {
     });
     navigate(`/dashboards/${dashboard.id}`);
   };
-  const openSample = (scenario: Scenario) => {
+  const openSample = (scenario: SampleScenario) => {
     const sample = withSampleData(newDraft(scenario));
     saveAndOpen(
       buildDashboard(
@@ -90,6 +110,22 @@ export default function App() {
         state.freshnessDays,
       ),
     );
+  };
+  const saveReview = (
+    dashboard: Dashboard,
+    warning: Warning,
+    review: WarningReview,
+  ) => {
+    const key = warningReviewKey(dashboard, warning);
+    patch({
+      dashboards: state.dashboards.map((saved) => {
+        if (saved.id !== dashboard.id) return saved;
+        const warningReviews = { ...saved.warningReviews };
+        if (review.note || review.reviewedAt) warningReviews[key] = review;
+        else delete warningReviews[key];
+        return { ...saved, warningReviews };
+      }),
+    });
   };
   const update = (d: Dashboard) => {
     try {
@@ -145,7 +181,13 @@ export default function App() {
       "Source replaced. Its mappings require confirmation; edit the dashboard to review them.",
     );
   };
-  const count = state.dashboards.reduce((n, d) => n + d.warnings.length, 0);
+  const count = state.dashboards.reduce(
+    (n, d) =>
+      n +
+      d.warnings.filter((warning) => !getWarningReview(d, warning)?.reviewedAt)
+        .length,
+    0,
+  );
   return (
     <div className="app-shell">
       <a
@@ -254,20 +296,18 @@ export default function App() {
           <Route
             path="/"
             element={
-              <>
-                <QuickGuide onOpenPractice={saveAndOpen} />
-                <Overview
-                  dashboards={state.dashboards}
-                  hasDraft={!!state.draft}
-                  onCreate={create}
-                  onSample={openSample}
-                  onOpen={(id) => {
-                    patch({ activeDashboardId: id });
-                    navigate(`/dashboards/${id}`);
-                  }}
-                  onDelete={setDeleteId}
-                />
-              </>
+              <Overview
+                guide={<QuickGuide onOpenPractice={saveAndOpen} />}
+                dashboards={state.dashboards}
+                hasDraft={!!state.draft}
+                onCreate={create}
+                onSample={openSample}
+                onOpen={(id) => {
+                  patch({ activeDashboardId: id });
+                  navigate(`/dashboards/${id}`);
+                }}
+                onDelete={setDeleteId}
+              />
             }
           />
           <Route
@@ -277,6 +317,17 @@ export default function App() {
                 onEdit={edit}
                 onUpdate={update}
                 onReviewSource={setSourceId}
+                onSaveReview={saveReview}
+                onGuideHelp={(dashboard, lesson) =>
+                  setGuideHelp({
+                    lesson,
+                    scenario:
+                      dashboard.context.scenario === "restaurant"
+                        ? "restaurant"
+                        : "consulting",
+                    path: location.pathname,
+                  })
+                }
               />
             }
           />
@@ -301,6 +352,7 @@ export default function App() {
               <AlertsView
                 dashboards={state.dashboards}
                 onReviewSource={setSourceId}
+                onSaveReview={saveReview}
               />
             }
           />
@@ -341,15 +393,15 @@ export default function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        <p className="workspace-status" role="status">
-          {blocked
-            ? "Saving paused"
-            : storageMessage.startsWith("Saved")
-              ? storageMessage
-              : "Local-only prototype"}{" "}
-          · You remain in control.
-        </p>
+        {storageMessage.startsWith("Saved") && (
+          <p className="workspace-status" role="status">
+            {storageMessage}
+          </p>
+        )}
       </main>
+      {guideHelp && guideHelp.path === location.pathname && (
+        <GuideHelp {...guideHelp} onClose={() => setGuideHelp(null)} />
+      )}
       {source && (
         <SourceDetails source={source} onClose={() => setSourceId(null)} />
       )}
@@ -388,10 +440,14 @@ function DashboardRoute({
   onEdit,
   onUpdate,
   onReviewSource,
+  onSaveReview,
+  onGuideHelp,
 }: {
   onEdit: (d: Dashboard) => void;
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
+  onSaveReview: (d: Dashboard, warning: Warning, review: WarningReview) => void;
+  onGuideHelp: (d: Dashboard, lesson: GuideLesson) => void;
 }) {
   const { state } = useWorkspace();
   const { dashboardId } = useParams();
@@ -403,6 +459,8 @@ function DashboardRoute({
       onEdit={() => onEdit(d)}
       onUpdate={onUpdate}
       onReviewSource={onReviewSource}
+      onSaveReview={(warning, review) => onSaveReview(d, warning, review)}
+      onGuideHelp={(lesson) => onGuideHelp(d, lesson)}
     />
   ) : (
     <Navigate to="/" replace />

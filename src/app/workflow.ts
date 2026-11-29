@@ -9,6 +9,24 @@ import {
 } from "../domain/sampleScenarios";
 export const uid = () => crypto.randomUUID();
 export function newDraft(scenario: Scenario = "restaurant"): Draft {
+  if (scenario === "custom") {
+    return {
+      context: {
+        scenario,
+        industry: "",
+        sector: "",
+        position: "",
+        companyOrProject: "",
+        goal: "",
+      },
+      assumptions: [],
+      definitions: [],
+      sources: [],
+      mappings: [],
+      ...getDefaultRanges([]),
+      filters: {},
+    };
+  }
   return {
     context: {
       industry:
@@ -48,6 +66,7 @@ export function newDraft(scenario: Scenario = "restaurant"): Draft {
   };
 }
 export function withSampleData(draft: Draft): Draft {
+  if (draft.context.scenario === "custom") return draft;
   const sources = createSampleSources(draft.context.scenario);
   return {
     ...draft,
@@ -56,6 +75,26 @@ export function withSampleData(draft: Draft): Draft {
     ...getDefaultRanges(sources),
     filters: {},
   };
+}
+
+export function refreshSampleSources(draft: Draft): Draft {
+  const sources = draft.sources.map((source) => {
+    if (!source.isSample || source.type !== "sample") return source;
+    const scenario =
+      source.id === "sample-restaurant"
+        ? "restaurant"
+        : source.id === "sample-consulting"
+          ? "consulting"
+          : null;
+    if (!scenario) return source;
+    const [updated] = createSampleSources(scenario);
+    return updated.period && (source.period?.end ?? "") < updated.period.end
+      ? updated
+      : source;
+  });
+  return sources.some((source, index) => source !== draft.sources[index])
+    ? { ...draft, sources }
+    : draft;
 }
 
 export function confirmFields(mappings: Draft["mappings"]): Draft["mappings"] {
@@ -92,6 +131,7 @@ export function buildDashboard(
     ),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
+    warningReviews: existing?.warningReviews,
     chartType: existing?.chartType ?? "line",
   };
 }

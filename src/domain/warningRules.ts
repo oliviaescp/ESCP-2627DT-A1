@@ -21,20 +21,22 @@ export function generateWarnings(
     const definition = definitions.find((k) => k.id === result.kpiId);
     if (!definition) continue;
     if (result.status === "unavailable") {
+      const missingFormula =
+        definition.custom && !definition.requiredInputs.length;
       warnings.push({
         id: `missing-${result.kpiId}`,
         kpiId: result.kpiId,
-        priority: definition.custom ? "low" : "medium",
-        title: `${result.name}: ${definition.custom ? "metadata only" : "needs review"}`,
+        priority: missingFormula ? "low" : "medium",
+        title: `${result.name}: needs review`,
         explanation:
           result.qualityNotes[0] ?? "Required inputs are unavailable.",
         changedValues: [],
-        ruleKey: definition.custom ? "metadata-only" : "missing-input",
+        ruleKey: missingFormula ? "metadata-only" : "missing-input",
         sourceReferences: result.sourceReferences,
         caveats: result.qualityNotes,
-        possibleNextStep: definition.custom
-          ? "Keep this definition for future implementation."
-          : "Review the source file, dates and confirmed mappings. Saved work is safe.",
+        possibleNextStep: missingFormula
+          ? "Add a calculated KPI in dashboard settings."
+          : "Review the source file, dates and confirmed mappings.",
       });
     } else if (result.status === "critical" || result.status === "watch") {
       const relative = Math.abs(result.variancePercent ?? 0);
@@ -55,7 +57,7 @@ export function generateWarnings(
         ],
         impact:
           result.unit === "currency" && result.variance !== undefined
-            ? `Difference from the selected-period target: ${formatValue(result.variance, "currency")}. This is a measured variance, not a forecast.`
+            ? `Difference from the selected-period target: ${formatValue(result.variance, "currency")}.`
             : undefined,
         ruleKey:
           result.status === "critical"
@@ -103,9 +105,7 @@ export function generateWarnings(
         changedValues: [`Last record: ${lastDate}`],
         ruleKey: "stale-source",
         sourceReferences: [ref],
-        caveats: source.isSample
-          ? ["This is a fictional sample; dates are illustrative."]
-          : [],
+        caveats: [],
         possibleNextStep:
           "Check whether a newer source exists before relying on this result.",
       });

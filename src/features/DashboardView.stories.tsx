@@ -3,7 +3,7 @@ import { useState, type ComponentProps } from "react";
 import { fn } from "storybook/test";
 import { buildDashboard, newDraft } from "../app/workflow";
 import { suggestMappings } from "../domain/mappingRules";
-import type { Scenario } from "../domain/models";
+import type { SampleScenario } from "../domain/models";
 import {
   createSampleSources,
   getDefaultRanges,
@@ -12,9 +12,9 @@ import { generateWarnings } from "../domain/warningRules";
 import { DashboardView } from "./DashboardView";
 import { SourceDetails } from "./Management";
 
-const sampleDate = "2026-10-31T12:00:00Z";
+const sampleDate = "2026-11-30T12:00:00Z";
 
-function makeDashboard(scenario: Scenario, confirmMappings: boolean) {
+function makeDashboard(scenario: SampleScenario, confirmMappings: boolean) {
   const draft = newDraft(scenario);
   const sources = createSampleSources(scenario);
   const mappings = suggestMappings(sources, draft.definitions).map((mapping) =>

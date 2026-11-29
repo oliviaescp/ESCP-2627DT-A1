@@ -60,7 +60,7 @@ Browser tests use system Chromium at `/usr/bin/chromium` when available. On anot
 
 ## Walkthrough
 
-On Overview, choose **Start guide** or **Quick guide** for the seven-step walkthrough. Practice choosing KPIs, matching a source column, filtering a result, and opening its evidence. Pause on Overview or open the finished practice dashboard as a saved copy. **Restaurant sample** and **Consulting sample** open ready-to-review fictional dashboards. Choose **Create your first dashboard** to review the full setup flow below. **Skip intro** takes you directly to Overview during launch.
+On Overview, choose **Create custom dashboard** to start with empty fields, or choose a template for suggested KPIs. **Restaurant sample** and **Consulting sample** open ready-to-review example dashboards. The seven-step guide keeps your progress after refresh. Use **Practice dates and filters** or **Practice reading evidence** to open a standalone exercise from the relevant dashboard panel.
 
 1. Choose **Create your first dashboard** to set up your own view. Pick a scenario and add a decision or goal. **Advanced context** holds the role, industry, and original assumption.
 2. Select the KPIs you want to track. Open **Targets and alerts** for a KPI to edit its target and thresholds or change its position.
@@ -68,6 +68,7 @@ On Overview, choose **Start guide** or **Quick guide** for the seven-step walkth
 4. Review the field mappings. Confirm them individually or use **Confirm fields and generate** to approve the selected fields and open the dashboard. A KPI with missing inputs explains why its value is unavailable.
 5. Use **Dates and filters** to set reporting and comparison dates or choose values from source fields. Values within a field are combined, and each selected field must match the row. Remove individual chips or use **Reset view** to restore the latest source month and clear field selections.
 6. Read the **AI summary** for the key result, its comparison, and flagged items. It uses on-device rules, updates with the current view, and links to supporting evidence. Use **Edit dashboard** to change setup, **Sources** to manage files, and **Settings** to manage the theme and browser workspace.
+7. Open a warning to mark it as reviewed or record a follow-up. Reviews apply to the warning in the current period and filtered view. Use **Export review** to print or save a one-page summary of the current view as a PDF.
 
 ## Calculation contract
 
@@ -81,7 +82,7 @@ On Overview, choose **Start guide** or **Quick guide** for the seven-step walkth
 - Missing/invalid values, zero denominators, invalid dates, duplicate rows, and impossible population ratios result in an unavailable KPI with an explanation. A missing comparison makes the trend unknown. Growth requires a valid nonzero comparison.
 - Warning and critical thresholds default to 5% and 10% relative adverse deviation from the target, adjusted for higher/lower-is-better. At a zero target, any adverse deviation is critical. Percentage-point deltas differ from relative warning thresholds. The interface explains this distinction.
 - Freshness uses record dates, not the upload time; the threshold is configurable in Settings (default 45 days). Possible conflicting sources are flagged, and only confirmed mappings are calculated—files are not silently added together.
-- Custom KPIs store a definition, unit, cadence, target, and thresholds as **metadata only**. There is no formula builder or calculated custom value. Assumptions are retained as decision context; free-text assumptions are not interpreted as executable financial formulas.
+- Custom KPIs can sum or average a numeric column for the selected period. Confirm the value and date mappings from the same file. They support units, cadence, targets, and warning thresholds.
 
 ## Files and local persistence
 
@@ -102,7 +103,7 @@ The user resolved these material conflicts:
 
 - Use a two-column KPI grid on phones, one column on the narrowest screens, and up to four columns at larger widths.
 - Use amber Watch, red Needs attention, and green On track, rather than blue medium warnings in the earlier interviews.
-- Use fixed formulas, metadata-only custom KPIs, and editable relative shortfall thresholds.
+- Use fixed built-in formulas, custom sums and averages, and editable relative shortfall thresholds.
 - Use browser-local storage, fictional fixtures, and local CSV/XLSX processing.
 
 ## Prototype boundaries

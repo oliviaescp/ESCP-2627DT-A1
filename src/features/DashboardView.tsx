@@ -14,9 +14,11 @@ import {
 import type {
   Dashboard,
   DateRange,
+  GuideLesson,
   KpiResult,
   SourceReference,
   Warning,
+  WarningReview,
 } from "../domain/models";
 import { calculateKpi, formatMetric } from "../domain/calculations";
 import { Sheet } from "../components/Sheet";
@@ -24,6 +26,8 @@ import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
 import { BusinessSummary } from "./BusinessSummary";
 import { DashboardFilters } from "./DashboardFilters";
+import { getWarningReview } from "../domain/warningReviews";
+import { ReviewExport } from "./ReviewExport";
 
 const statusNames: Record<string, string> = {
   "on-track": "On track",
@@ -70,22 +74,46 @@ function SourcesEvidence({
 }
 export function WarningDetails({
   warning,
+  review,
+  onSaveReview,
   onClose,
   onReviewSource,
 }: {
   warning: Warning;
+  review?: WarningReview;
+  onSaveReview?: (review: WarningReview) => void;
   onClose: () => void;
   onReviewSource: (id: string) => void;
 }) {
+  const [note, setNote] = useState(review?.note ?? "");
+  const [reviewed, setReviewed] = useState(Boolean(review?.reviewedAt));
   return (
     <Sheet
       title={warning.title}
       eyebrow="Prioritized warning"
       onClose={onClose}
       footer={
-        <button className="secondary" onClick={onClose}>
-          Close
-        </button>
+        <div className="actions">
+          <button className="secondary" onClick={onClose}>
+            Close
+          </button>
+          {onSaveReview && (
+            <button
+              className="primary"
+              onClick={() => {
+                onSaveReview({
+                  note: note.trim(),
+                  reviewedAt: reviewed
+                    ? (review?.reviewedAt ?? new Date().toISOString())
+                    : undefined,
+                });
+                onClose();
+              }}
+            >
+              Save follow-up
+            </button>
+          )}
+        </div>
       }
     >
       <div className="stack">
@@ -101,6 +129,29 @@ export function WarningDetails({
           {warning.priority} priority
         </Badge>
         <p>{warning.explanation}</p>
+        {onSaveReview && (
+          <section className="panel stack" aria-labelledby="warning-follow-up">
+            <h3 id="warning-follow-up">Follow-up</h3>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={reviewed}
+                onChange={(event) => setReviewed(event.target.checked)}
+              />
+              Mark as reviewed
+            </label>
+            <label className="field">
+              What will you check next?
+              <textarea
+                maxLength={1000}
+                rows={3}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Compare the latest invoices against last month's costs"
+              />
+            </label>
+          </section>
+        )}
         <section>
           <h3>What changed</h3>
           {warning.changedValues.map((v, i) => (
@@ -126,27 +177,20 @@ export function WarningDetails({
             }}
           />
         </section>
-        <section>
-          <h3>Limitations</h3>
-          {warning.caveats.length ? (
-            warning.caveats.map((x, i) => <p key={i}>{x}</p>)
-          ) : (
-            <p>
-              The rule identifies a deviation, not its cause. Verify the source
-              before acting.
-            </p>
-          )}
-        </section>
+        {warning.caveats.length > 0 && (
+          <section>
+            <h3>Data notes</h3>
+            {warning.caveats.map((x, i) => (
+              <p key={i}>{x}</p>
+            ))}
+          </section>
+        )}
         {warning.possibleNextStep && (
           <div className="human-note">
             <h3>Possible next step</h3>
             <p>{warning.possibleNextStep}</p>
           </div>
         )}
-        <p>
-          You remain responsible for the decision. No external AI analysis was
-          used.
-        </p>
       </div>
     </Sheet>
   );
@@ -156,11 +200,13 @@ function KpiEvidence({
   dashboard,
   onClose,
   onReviewSource,
+  onGuideHelp,
 }: {
   result: KpiResult;
   dashboard: Dashboard;
   onClose: () => void;
   onReviewSource: (id: string) => void;
+  onGuideHelp?: () => void;
 }) {
   const def = dashboard.definitions.find((k) => k.id === result.kpiId);
   return (
@@ -169,9 +215,16 @@ function KpiEvidence({
       eyebrow="KPI evidence"
       onClose={onClose}
       footer={
-        <button className="secondary" onClick={onClose}>
-          Close
-        </button>
+        <div className="actions">
+          {onGuideHelp && (
+            <button className="text-button" onClick={onGuideHelp}>
+              Practice reading evidence
+            </button>
+          )}
+          <button className="secondary" onClick={onClose}>
+            Close
+          </button>
+        </div>
       }
     >
       <div className="stack">
@@ -235,23 +288,14 @@ function KpiEvidence({
             }}
           />
         </section>
-        <section>
-          <h3>Quality and limitations</h3>
-          {result.qualityNotes.length ? (
-            result.qualityNotes.map((note, i) => <p key={i}>{note}</p>)
-          ) : (
-            <p>
-              Uses the confirmed mappings and displayed periods. The
-              calculations do not establish why a change occurred.
-            </p>
-          )}
-          <p>
-            {dashboard.sources.every((s) => s.isSample)
-              ? "Fictional sample data."
-              : "Contains local uploads. Files have not been independently verified."}{" "}
-            Data stays in this browser.
-          </p>
-        </section>
+        {result.qualityNotes.length > 0 && (
+          <section>
+            <h3>Data notes</h3>
+            {result.qualityNotes.map((note, i) => (
+              <p key={i}>{note}</p>
+            ))}
+          </section>
+        )}
       </div>
     </Sheet>
   );
@@ -476,7 +520,7 @@ function TrendChart({
         lengths.
       </p>
       <details>
-        <summary>Trend values and limitations</summary>
+        <summary>Trend values and data notes</summary>
         <div className="stack">
           {data.map((row) => (
             <div className="notice" key={row.date}>
@@ -502,14 +546,19 @@ export function DashboardView({
   onEdit,
   onUpdate,
   onReviewSource,
+  onSaveReview,
+  onGuideHelp,
 }: {
   dashboard: Dashboard;
   onEdit?: () => void;
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
+  onSaveReview?: (warning: Warning, review: WarningReview) => void;
+  onGuideHelp?: (lesson: GuideLesson) => void;
 }) {
   const [detail, setDetail] = useState<KpiResult | null>(null),
     [warning, setWarning] = useState<Warning | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const sampleLabel =
     dashboard.sources.length === 0
       ? "No sources"
@@ -523,19 +572,26 @@ export function DashboardView({
       <header className="dashboard-heading">
         <div>
           <p className="eyebrow">
-            {dashboard.context.scenario === "restaurant"
-              ? "Restaurant"
-              : "Consulting"}{" "}
+            {dashboard.context.scenario === "custom"
+              ? "Custom"
+              : dashboard.context.scenario === "restaurant"
+                ? "Restaurant"
+                : "Consulting"}{" "}
             dashboard
           </p>
           <h1>{dashboard.name}</h1>
           <p className="subtitle">{dashboard.context.goal}</p>
         </div>
-        {onEdit && (
-          <button className="secondary" onClick={onEdit}>
-            <Icon name="edit" /> Edit dashboard
+        <div className="actions dashboard-action-row">
+          {onEdit && (
+            <button className="secondary" onClick={onEdit}>
+              <Icon name="edit" /> Edit dashboard
+            </button>
+          )}
+          <button className="secondary" onClick={() => setExportOpen(true)}>
+            <Icon name="download" /> Export review
           </button>
-        )}
+        </div>
       </header>
       <BusinessSummary
         dashboard={dashboard}
@@ -546,6 +602,7 @@ export function DashboardView({
         dashboard={dashboard}
         onUpdate={onUpdate}
         sourceLabel={sampleLabel}
+        onGuideHelp={onGuideHelp && (() => onGuideHelp("filters"))}
       />
       <section aria-labelledby="performance-heading">
         <div className="section-heading">
@@ -624,6 +681,7 @@ export function DashboardView({
                 <strong>{w.title}</strong>
                 <small>
                   {w.priority} priority · {w.changedValues[0] ?? w.ruleKey}
+                  {getWarningReview(dashboard, w)?.reviewedAt && " · Reviewed"}
                 </small>
               </span>
               <Icon name="chevron" />
@@ -632,13 +690,6 @@ export function DashboardView({
           {!dashboard.warnings.length && (
             <p>No rule-based warnings in this reporting period.</p>
           )}
-          <div className="human-note">
-            <strong>You remain in control.</strong>
-            <p>
-              dAIshi highlights evidence and possible issues. You decide what to
-              do next.
-            </p>
-          </div>
         </section>
       </div>
       {dashboard.assumptions.length > 0 && (
@@ -659,6 +710,7 @@ export function DashboardView({
           dashboard={dashboard}
           onClose={() => setDetail(null)}
           onReviewSource={onReviewSource}
+          onGuideHelp={onGuideHelp && (() => onGuideHelp("evidence"))}
         />
       )}{" "}
       {warning && (
@@ -666,6 +718,16 @@ export function DashboardView({
           warning={warning}
           onClose={() => setWarning(null)}
           onReviewSource={onReviewSource}
+          review={getWarningReview(dashboard, warning)}
+          onSaveReview={
+            onSaveReview && ((review) => onSaveReview(warning, review))
+          }
+        />
+      )}
+      {exportOpen && (
+        <ReviewExport
+          dashboard={dashboard}
+          onClose={() => setExportOpen(false)}
         />
       )}
     </div>

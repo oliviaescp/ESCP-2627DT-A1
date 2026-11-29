@@ -50,7 +50,7 @@ function normalizeMatrix(
   );
   if (nonempty.length < 2)
     throw new FileValidationError(
-      "This file has no data rows. Add a header and at least one data row, or load fictional sample data.",
+      "This file has no data rows. Add a header and at least one data row.",
     );
   if (nonempty.length - 1 > MAX_ROWS)
     throw new FileValidationError(

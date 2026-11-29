@@ -116,7 +116,7 @@ Manage: Review saved dashboards, data sources, alert rules, and privacy settings
 
 1. Onboarding and context selection
 The product must collect enough context to personalize recommendations:
-restaurant or consulting scenario;
+a blank custom dashboard or a restaurant or consulting template;
 business goal or decision to monitor;
 optional company or project name, industry, sector, position, and original assumption.
 Overview offers ready-to-open fictional dashboards and a seven-step practice guide. The guide lets the user choose KPIs, confirm a sample source column, change the reporting view, and verify a result against its evidence. Saving a practice dashboard is optional.
@@ -125,6 +125,7 @@ The user can:
 select from recommended KPIs based on the chosen context;
 search or browse KPI categories;
 add a custom KPI name and description;
+choose a sum or average over a mapped numeric column for custom KPIs;
 define a target value, target direction, unit, and time period;
 define warning and critical thresholds;
 record the original assumption or expected outcome behind a KPI;
@@ -174,6 +175,7 @@ the relevant target or original assumption;
 the estimated operational or financial impact when it can be calculated;
 the warning priority;
 any uncertainty, missing data, or conflicting-source caveat.
+Users can mark warnings as reviewed and add follow-up notes in the current reporting view. A one-page export includes the decision, active filters, key findings, selected warnings, and source references.
 Example: “Six weeks after the menu relaunch, revenue is +2% versus the +10% assumption. Repeat rate moved from 47% to 42%. Review the new menu mix and high-price dish demand.” The product must label recommendations as possible next steps, not as guaranteed conclusions.
 8. Editing and saved dashboards
 Users can:

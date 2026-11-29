@@ -60,9 +60,8 @@ export function BusinessSummary({
         </span>
         <div>
           <h2 id="business-summary-title">AI summary</h2>
-          <small>Rule-based · generated on this device</small>
         </div>
-        {sample && <Badge>Fictional sample</Badge>}
+        {sample && <Badge>Sample data</Badge>}
       </div>
       <div className="business-summary-copy" aria-live="polite">
         {lead ? (

@@ -8,6 +8,7 @@ export type SheetProps = {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  scrollLabel?: string;
 };
 
 /** Native modal dialogs provide keyboard containment and make the background inert. */
@@ -18,6 +19,7 @@ export function Sheet({
   children,
   footer,
   className,
+  scrollLabel,
 }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -115,7 +117,13 @@ export function Sheet({
           <Icon name="close" />
         </button>
       </header>
-      <div className="sheet-content" ref={content}>
+      <div
+        className="sheet-content"
+        ref={content}
+        tabIndex={scrollLabel ? 0 : undefined}
+        role={scrollLabel ? "region" : undefined}
+        aria-label={scrollLabel}
+      >
         {children}
       </div>
       {footer && <footer className="sheet-footer">{footer}</footer>}

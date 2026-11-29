@@ -23,7 +23,7 @@ const context = z.object({
   position: text,
   companyOrProject: text,
   goal: text,
-  scenario: z.enum(["restaurant", "consulting"]),
+  scenario: z.enum(["restaurant", "consulting", "custom"]),
 });
 const assumption = z.object({
   id,
@@ -155,6 +155,15 @@ export const dashboardSchema: z.ZodType<Dashboard> = draftObject.extend({
   name: text,
   kpiResults: z.array(result).max(100),
   warnings: z.array(warning).max(200),
+  warningReviews: z
+    .record(
+      z.string(),
+      z.object({
+        note: z.string().max(1000),
+        reviewedAt: timestamp.optional(),
+      }),
+    )
+    .optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
   chartType: z.enum(["line", "bar"]),
@@ -168,5 +177,28 @@ export const workspaceSchema = z.object({
   theme: z.enum(["light", "dark", "system"]),
   freshnessDays: z.number().int().min(1).max(3650),
   guideSeen: z.boolean().default(false),
+  guideProgress: z
+    .object({
+      step: z.number().int().min(0).max(6),
+      open: z.boolean(),
+      practice: z
+        .object({
+          scenario: z.enum(["restaurant", "consulting"]).nullable(),
+          metrics: z.array(id).max(10),
+          revenueField: text,
+          reportingMonth: z.union([z.literal(""), isoDate]).optional(),
+          earlier: z.boolean().optional(),
+          project: text,
+          inspected: text,
+          answer: text,
+        })
+        .transform(({ reportingMonth, earlier, ...practice }) => ({
+          ...practice,
+          reportingMonth:
+            reportingMonth ?? (earlier ? "2026-09-01" : "2026-10-01"),
+        })),
+    })
+    .nullable()
+    .default(null),
 });
 export type PersistedWorkspace = z.infer<typeof workspaceSchema>;

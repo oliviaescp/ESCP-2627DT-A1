@@ -5,9 +5,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function openUploadStep(page: Page) {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Create your first dashboard" })
-    .click();
+  await page.getByRole("button", { name: "Create custom dashboard" }).click();
+  await page.getByRole("button", { name: /^Restaurant\b/ }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
@@ -15,18 +14,12 @@ async function openUploadStep(page: Page) {
   ).toBeVisible();
 }
 
-async function generateFromCsv(
-  page: Page,
-  fileName: string,
-  csv: string,
-) {
-  await page
-    .getByLabel("Choose CSV or XLSX files")
-    .setInputFiles({
-      name: fileName,
-      mimeType: "text/csv",
-      buffer: Buffer.from(csv),
-    });
+async function generateFromCsv(page: Page, fileName: string, csv: string) {
+  await page.getByLabel("Choose CSV or XLSX files").setInputFiles({
+    name: fileName,
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page
     .getByRole("button", { name: "Confirm all selected fields" })
@@ -86,7 +79,9 @@ test("impossible population ratios do not produce a plausible KPI", async ({
   );
 });
 
-test("a missing comparison period leaves the trend unknown", async ({ page }) => {
+test("a missing comparison period leaves the trend unknown", async ({
+  page,
+}) => {
   await openUploadStep(page);
   await generateFromCsv(
     page,

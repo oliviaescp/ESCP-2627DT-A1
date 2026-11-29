@@ -17,14 +17,13 @@ async function start(
   scenario: "restaurant" | "consulting" = "restaurant",
 ) {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Create your first dashboard" })
-    .click();
+  await page.getByRole("button", { name: "Create custom dashboard" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  if (scenario === "consulting")
-    await page
-      .getByRole("button", { name: "Consulting Fictional consulting scenario" })
-      .click();
+  await page
+    .getByRole("button", {
+      name: scenario === "restaurant" ? /^Restaurant\b/ : /^Consulting\b/,
+    })
+    .click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "What matters to you?" }),
@@ -40,7 +39,7 @@ async function generate(
 ) {
   await start(page, scenario);
   await page
-    .getByRole("button", { name: `Load fictional ${scenario} data` })
+    .getByRole("button", { name: `Load ${scenario} sample data` })
     .click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page
@@ -75,7 +74,7 @@ test("restaurant sample: evidence, warnings, manual mapping, refresh, edit, reop
   page.on("pageerror", (e) => errors.push(e.message));
   await start(page);
   await page
-    .getByRole("button", { name: "Load fictional restaurant data" })
+    .getByRole("button", { name: "Load restaurant sample data" })
     .click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
@@ -111,9 +110,9 @@ test("restaurant sample: evidence, warnings, manual mapping, refresh, edit, reop
   await expect(
     page.getByRole("heading", { name: "Northstar Kitchen", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".kpi-card").first()).toContainText("€128.4K");
+  await expect(page.locator(".kpi-card").first()).toContainText("€132.6K");
   const summary = page.getByRole("region", { name: "AI summary" });
-  await expect(summary).toContainText("Monthly revenue was €128.4K, up €2,520");
+  await expect(summary).toContainText("Monthly revenue was €132.6K, up €4,200");
   await expect(summary).toContainText("Food cost is on watch");
   await summary.getByRole("button", { name: "Review Food cost" }).click();
   await expect(page.getByRole("dialog", { name: "Food cost" })).toBeVisible();
@@ -124,8 +123,8 @@ test("restaurant sample: evidence, warnings, manual mapping, refresh, edit, reop
   await expect(page.getByRole("dialog")).toContainText(
     "restaurant_fictional_2026.csv",
   );
-  await expect(page.getByRole("dialog")).toContainText("2026-10-01");
-  await expect(page.getByRole("dialog")).toContainText("revenue: 128,400");
+  await expect(page.getByRole("dialog")).toContainText("2026-11-01");
+  await expect(page.getByRole("dialog")).toContainText("revenue: 132,600");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(
@@ -242,7 +241,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
     guide.getByRole("heading", { name: "Choose a business" }),
   ).toBeVisible();
   await guide.getByRole("radio", { name: /Consulting/ }).check();
-  await expect(preview).toContainText("€100K");
+  await expect(preview).toContainText("€109K");
   await nextGuideStep.click();
   await guide.getByRole("checkbox", { name: "Project completion" }).check();
   await expect(preview).toContainText("66.7%");
@@ -252,12 +251,22 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   await expect(guide.getByRole("alert")).toContainText("holds total revenue");
   await guide.getByLabel("Revenue column").selectOption("revenue");
   await nextGuideStep.click();
+  const practiceMonth = guide.getByRole("combobox", {
+    name: "Reporting month",
+    exact: true,
+  });
+  await expect(practiceMonth).toHaveValue("2026-11-01");
+  await practiceMonth.selectOption({ label: "August 2026" });
+  await expect(preview).toContainText("€86K");
   const practiceProject = guide.getByRole("combobox", {
     name: "Project",
     exact: true,
   });
   await practiceProject.selectOption("Atlas");
-  await expect(preview).toContainText("€45K");
+  await expect(preview).toContainText("€37K");
+  await page.reload();
+  await expect(practiceMonth).toHaveValue("2026-08-01");
+  await expect(practiceProject).toHaveValue("Atlas");
   await guide.getByRole("button", { name: "Pause guide", exact: true }).click();
   await page.getByRole("button", { name: "Resume guide", exact: true }).click();
   await expect(practiceProject).toHaveValue("Atlas");
@@ -282,7 +291,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   await guide.getByRole("button", { name: "Done", exact: true }).click();
   await expect(guide).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Create your first dashboard" }),
+    page.getByRole("button", { name: "Create custom dashboard" }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
@@ -291,9 +300,9 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   const revenue = page
     .locator(".kpi-card")
     .filter({ hasText: "Project revenue" });
-  await expect(revenue).toContainText("€100K");
+  await expect(revenue).toContainText("€109K");
   const summary = page.getByRole("region", { name: "AI summary" });
-  await expect(summary).toContainText("Project revenue was €100K");
+  await expect(summary).toContainText("Project revenue was €109K");
 
   const filters = page.getByRole("button", {
     name: "Dates and filters",
@@ -304,18 +313,27 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
     exact: true,
   });
   await filters.click();
+  const reportingMonth = page.getByRole("combobox", {
+    name: "Reporting month",
+    exact: true,
+  });
+  await reportingMonth.selectOption({ label: "August 2026" });
+  await apply.click();
+  await expect(revenue).toContainText("€86K");
+  await filters.click();
+  await reportingMonth.selectOption({ label: "November 2026" });
   await page.getByRole("checkbox", { name: "Atlas", exact: true }).check();
   await page.getByRole("checkbox", { name: "Willow", exact: true }).check();
   await apply.click();
-  await expect(revenue).toContainText("€70K");
-  await expect(summary).toContainText("Project revenue was €70K");
+  await expect(revenue).toContainText("€75.5K");
+  await expect(summary).toContainText("Project revenue was €75.5K");
   await expect(filters).toBeFocused();
 
   await filters.click();
   await page.getByLabel("Filter by field").selectOption("project_status");
   await page.getByRole("checkbox", { name: "Completed", exact: true }).check();
   await apply.click();
-  await expect(revenue).toContainText("€45K");
+  await expect(revenue).toContainText("€49K");
   await expect(
     page.getByRole("button", { name: "Remove Project status: Completed" }),
   ).toBeVisible();
@@ -323,7 +341,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
     page.getByText("Saved on this browser.", { exact: false }),
   ).toBeVisible();
   await page.reload();
-  await expect(revenue).toContainText("€45K");
+  await expect(revenue).toContainText("€49K");
 
   await page.getByRole("button", { name: "Remove Project: Atlas" }).click();
   await expect(page.getByText(/No KPI values are available/)).toBeVisible();
@@ -332,7 +350,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   );
   await expect(revenue).toContainText("Unavailable");
   await page.getByRole("button", { name: "Reset view", exact: true }).click();
-  await expect(revenue).toContainText("€100K");
+  await expect(revenue).toContainText("€109K");
   await expect(
     page.getByRole("button", { name: "Reset view", exact: true }),
   ).toHaveCount(0);
@@ -406,6 +424,7 @@ test("local CSV and XLSX uploads calculate real values and reject invalid files"
   await page
     .getByRole("button", { name: "Create dashboard", exact: true })
     .click();
+  await page.getByRole("button", { name: /^Restaurant\b/ }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Choose CSV or XLSX files").setInputFiles({
@@ -507,64 +526,164 @@ test("damaged saved state has explicit recovery and workspace deletion", async (
   await page.waitForTimeout(500);
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Create your first dashboard" }),
+    page.getByRole("button", { name: "Create custom dashboard" }),
   ).toBeVisible();
 });
 
-test("custom KPI stays metadata-only and draft selections survive back and refresh", async ({
+test("create a blank dashboard and calculate a custom KPI from an uploaded column", async ({
   page,
 }) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Create your first dashboard" })
+    .getByRole("button", { name: "Create custom dashboard", exact: true })
     .click();
-  await page.getByText("Advanced context", { exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Custom\b/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByLabel("Company or project")).toHaveValue("");
+  await page.getByLabel("Company or project").fill("Fulfilment");
   await page
-    .getByRole("textbox", { name: "Original assumption", exact: true })
-    .fill("Keep food waste below 5% during expansion.");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+    .getByLabel("Decision or goal")
+    .fill("Review orders handled per day");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await next.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "0 selected" }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Add custom KPI", exact: true })
     .click();
-  await page.getByLabel("Custom KPI name", { exact: true }).fill("Food waste");
   await page
-    .getByRole("textbox", { name: "Definition", exact: true })
-    .fill("Discarded food divided by food purchased.");
+    .getByLabel("Custom KPI name", { exact: true })
+    .fill("Orders handled");
+  await page
+    .getByLabel("Definition", { exact: true })
+    .fill("Average orders dispatched per day.");
+  await page
+    .getByRole("combobox", { name: "Calculation", exact: true })
+    .selectOption("mean");
   await page
     .getByRole("button", { name: "Add definition", exact: true })
     .click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Load fictional restaurant data" })
-    .click();
-  await page.waitForTimeout(400);
+  await next.click();
+  await page.getByLabel("Choose CSV or XLSX files").setInputFiles({
+    name: "fulfilment.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "date,orders,department\n2026-09-02,10,Online\n2026-10-02,30,Online\n2026-10-03,42,Stores",
+    ),
+  });
+  await expect(page.getByText("fulfilment.csv", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("dialog")).toContainText(
-    "restaurant_fictional_2026.csv",
-  );
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(
-    page.getByRole("checkbox", { name: "Food waste", exact: true }),
-  ).toBeChecked();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("Metadata only");
+  await expect(page.getByRole("dialog")).toContainText("fulfilment.csv");
+  await next.click();
   await page
-    .getByRole("button", { name: "Confirm all selected fields" })
-    .click();
+    .getByRole("combobox", {
+      name: "Source field for Orders handled / value",
+      exact: true,
+    })
+    .selectOption({ label: "fulfilment.csv → orders" });
   await page
-    .getByRole("button", { name: "Generate dashboard", exact: true })
+    .getByRole("button", { name: "Confirm fields and generate", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Northstar Kitchen", exact: true }),
+    page.getByRole("heading", { name: "Fulfilment", exact: true }),
   ).toBeVisible();
   await expect(
-    page.locator(".kpi-card").filter({ hasText: "Food waste" }),
-  ).toContainText("Unavailable");
+    page.locator(".kpi-card").filter({ hasText: "Orders handled" }),
+  ).toContainText("36");
   await page
-    .getByRole("button", { name: "View evidence for Food waste" })
+    .getByRole("button", { name: "View evidence for Orders handled" })
     .click();
-  await expect(page.getByRole("dialog")).toContainText("Metadata only");
+  await expect(page.getByRole("dialog")).toContainText(
+    "Arithmetic mean of value",
+  );
+});
+
+test("warning follow-up and export use the selected view and the contextual guide preserves filters", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Consulting sample", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Dates and filters", exact: true })
+    .click();
+  const editor = page.getByRole("dialog", { name: "Dates and filters" });
+  await editor.getByRole("checkbox", { name: "Atlas", exact: true }).check();
+  await editor
+    .getByRole("button", { name: "Practice dates and filters" })
+    .click();
+  const filterHelp = page.getByRole("dialog", {
+    name: "Change the reporting view",
+  });
+  await filterHelp
+    .getByRole("combobox", { name: "Reporting month" })
+    .selectOption({ label: "August 2026" });
+  await filterHelp.getByRole("button", { name: "Finish exercise" }).click();
+  await expect(
+    editor.getByRole("checkbox", { name: "Atlas", exact: true }),
+  ).toBeChecked();
+  await editor.getByRole("button", { name: "Apply to dashboard" }).click();
+
+  const revenueWarning = page.getByRole("button", {
+    name: /Project revenue needs attention/,
+  });
+  await revenueWarning.click();
+  const warning = page.getByRole("dialog", {
+    name: "Project revenue needs attention",
+    exact: true,
+  });
+  await warning.getByRole("checkbox", { name: "Mark as reviewed" }).check();
+  await warning
+    .getByRole("textbox", { name: "What will you check next?" })
+    .fill("Reconcile Atlas invoices with the delivery log.");
+  await warning.getByRole("button", { name: "Save follow-up" }).click();
+  await expect(revenueWarning).toContainText("Reviewed");
+  await page.reload();
+  await expect(revenueWarning).toContainText("Reviewed");
+
+  await page
+    .getByRole("button", { name: "Export review", exact: true })
+    .click();
+  const report = page.getByRole("dialog", { name: "Export review" });
+  await expect(report).toContainText("Project: Atlas");
+  await expect(report).toContainText(
+    "Reconcile Atlas invoices with the delivery log.",
+  );
+  await expect(report).toContainText("consulting_fictional_2026.csv");
+  await expect(report).toContainText("€49K");
+  await report.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page
+    .getByRole("button", { name: "View evidence for Project revenue" })
+    .click();
+  const evidence = page.getByRole("dialog", {
+    name: "Project revenue",
+    exact: true,
+  });
+  await evidence
+    .getByRole("button", { name: "Practice reading evidence" })
+    .click();
+  const evidenceHelp = page.getByRole("dialog", { name: "Trace a result" });
+  await evidenceHelp
+    .getByRole("button", { name: "View project revenue evidence" })
+    .click();
+  await evidenceHelp.getByRole("button", { name: "Finish exercise" }).click();
+  await expect(evidence).toBeVisible();
+  await evidence.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.getByRole("link", { name: /Alerts/ }).click();
+  const alert = page
+    .getByRole("article")
+    .filter({ hasText: "Project revenue needs attention" });
+  await expect(alert).toContainText("Reviewed");
+  await alert.getByRole("button", { name: "Review warning" }).click();
+  await expect(
+    warning.getByRole("textbox", { name: "What will you check next?" }),
+  ).toHaveValue("Reconcile Atlas invoices with the delivery log.");
 });
 
 test("storage quota errors remain visible and do not prevent in-memory work", async ({
@@ -579,16 +698,15 @@ test("storage quota errors remain visible and do not prevent in-memory work", as
     };
   });
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Create your first dashboard" })
-    .click();
+  await page.getByRole("button", { name: "Create custom dashboard" }).click();
+  await page.getByRole("button", { name: /^Restaurant\b/ }).click();
   await page
     .getByLabel("Company or project", { exact: true })
     .fill("In-memory kitchen");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page
-    .getByRole("button", { name: "Load fictional restaurant data" })
+    .getByRole("button", { name: "Load restaurant sample data" })
     .click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page

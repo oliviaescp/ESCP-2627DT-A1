@@ -48,7 +48,7 @@ export const SourceDetails: Story = {
   args: {
     title: "Source details",
     eyebrow: "Fictional sample",
-    children: "Restaurant sample data covers May through October 2026.",
+    children: "Restaurant sample data covers May through November 2026.",
     onClose: () => {},
   },
 };

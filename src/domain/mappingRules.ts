@@ -20,7 +20,7 @@ export function suggestMappings(
   definitions: KpiDefinition[],
 ): DataMapping[] {
   return definitions.flatMap((definition) => {
-    if (definition.custom) return [];
+    if (definition.custom && !definition.requiredInputs.length) return [];
     const inputs = ["date", ...definition.requiredInputs];
     const ranked = sources
       .filter((s) => s.status !== "invalid")

@@ -10,8 +10,14 @@ import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { filterLabel, filterOptions } from "../domain/filters";
 import { recommendKpis } from "../domain/kpiDefinitions";
-import type { Dashboard, Scenario } from "../domain/models";
-import { getDefaultRanges } from "../domain/sampleScenarios";
+import type {
+  Dashboard,
+  GuideLesson,
+  GuidePractice,
+  GuideProgress,
+  SampleScenario,
+} from "../domain/models";
+import { getMonthRanges, reportingMonthLabel } from "../domain/sampleScenarios";
 import { GuideDashboard, GuideSource } from "./GuidePreview";
 
 const lessons = [
@@ -36,7 +42,7 @@ const sampleScenarios = [
     label: "Consulting",
     description: "Track project revenue, delivery, and team capacity.",
   },
-] satisfies { id: Scenario; label: string; description: string }[];
+] satisfies { id: SampleScenario; label: string; description: string }[];
 
 const answers = [
   ["evidence", "Open its evidence"],
@@ -44,20 +50,20 @@ const answers = [
   ["chart", "Switch the chart style"],
 ] as const;
 
-const monthFormat = new Intl.DateTimeFormat("en-GB", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-const initialPractice = {
-  scenario: null as Scenario | null,
-  metrics: [] as string[],
+const initialPractice: GuidePractice = {
+  scenario: null,
+  metrics: [],
   revenueField: "",
-  earlier: false,
+  reportingMonth: "",
   project: "",
   inspected: "",
   answer: "",
+};
+
+const initialProgress: GuideProgress = {
+  step: 0,
+  open: false,
+  practice: initialPractice,
 };
 
 export function QuickGuide({
@@ -66,15 +72,110 @@ export function QuickGuide({
   onOpenPractice: (dashboard: Dashboard) => void;
 }) {
   const { state, patch } = useWorkspace();
-  const [open, setOpen] = useState(false);
-  const [step, setStep] = useState(0);
-  const [practice, setPractice] = useState(initialPractice);
-  const [error, setError] = useState("");
+  const progress = state.guideProgress ?? initialProgress;
   const opener = useRef<HTMLButtonElement>(null);
-  const started = practice.scenario !== null;
+  const started = progress.practice.scenario !== null;
+  const update = (next: Partial<GuideProgress>) =>
+    patch({ guideProgress: { ...progress, ...next } });
+  const finish = () => {
+    patch({ guideSeen: true, guideProgress: null });
+    requestAnimationFrame(() => opener.current?.focus());
+  };
+
+  return (
+    <div className="quick-guide-slot">
+      {state.guideSeen ? (
+        <button
+          ref={opener}
+          className="text-button quick-guide-reopen"
+          onClick={() => update({ open: true })}
+        >
+          {started ? "Resume guide" : "Quick guide"}
+        </button>
+      ) : (
+        <section className="quick-guide" aria-label="Quick guide">
+          <div className="quick-guide-copy">
+            <h2>Explore a dashboard hands-on</h2>
+            <p>Practice the workflow with a sample business.</p>
+          </div>
+          <div className="actions quick-guide-actions">
+            <button
+              ref={opener}
+              className="secondary"
+              onClick={() => update({ open: true })}
+            >
+              {started ? "Resume guide" : "Start guide"} <Icon name="arrow" />
+            </button>
+            <button className="text-button" onClick={finish}>
+              Skip guide
+            </button>
+          </div>
+        </section>
+      )}
+      {progress.open && (
+        <GuideSession
+          {...progress}
+          onPractice={(practice) => update({ practice })}
+          onStep={(step) => update({ step })}
+          onPause={() => update({ open: false })}
+          onFinish={finish}
+          onOpenPractice={onOpenPractice}
+        />
+      )}
+    </div>
+  );
+}
+
+export function GuideHelp({
+  lesson,
+  scenario,
+  onClose,
+}: {
+  lesson: GuideLesson;
+  scenario: SampleScenario;
+  onClose: () => void;
+}) {
+  const [practice, setPractice] = useState<GuidePractice>(() => ({
+    ...initialPractice,
+    scenario,
+    metrics: [recommendKpis(scenario)[1].id],
+    revenueField: "revenue",
+  }));
+
+  return (
+    <GuideSession
+      step={lesson === "filters" ? 3 : 4}
+      practice={practice}
+      onPractice={setPractice}
+      onPause={onClose}
+      onFinish={onClose}
+    />
+  );
+}
+
+function GuideSession({
+  step,
+  practice,
+  onPractice,
+  onStep,
+  onPause,
+  onFinish,
+  onOpenPractice,
+}: {
+  step: number;
+  practice: GuidePractice;
+  onPractice: (practice: GuidePractice) => void;
+  onStep?: (step: number) => void;
+  onPause: () => void;
+  onFinish: () => void;
+  onOpenPractice?: (dashboard: Dashboard) => void;
+}) {
+  const { state } = useWorkspace();
+  const [error, setError] = useState("");
+  const standalone = !onStep;
   const scenario = practice.scenario ?? "restaurant";
 
-  const { options, sample, earlierPeriods } = useMemo(() => {
+  const { options, sample, months } = useMemo(() => {
     const [lead, ...options] = recommendKpis(scenario);
     const draft = newDraft(scenario);
     const sample = withSampleData({
@@ -84,17 +185,17 @@ export function QuickGuide({
         ...options.filter((metric) => practice.metrics.includes(metric.id)),
       ],
     });
-    const source = sample.sources[0];
-    const earlierPeriods = getDefaultRanges([
-      {
-        ...source,
-        rows: source.rows.filter(
-          (row) => String(row.date) < sample.dateRange.start,
-        ),
-      },
-    ]);
-    return { options, sample, earlierPeriods };
+    const months = [
+      ...new Set(sample.sources[0].rows.map((row) => String(row.date))),
+    ]
+      .sort()
+      .reverse();
+    return { options, sample, months };
   }, [scenario, practice.metrics]);
+  const selectedMonth = months.includes(practice.reportingMonth)
+    ? practice.reportingMonth
+    : sample.dateRange.start;
+  const periods = useMemo(() => getMonthRanges(selectedMonth), [selectedMonth]);
 
   const source = sample.sources[0];
   const revenueMapping = sample.mappings.find(
@@ -129,7 +230,7 @@ export function QuickGuide({
       buildDashboard(
         {
           ...sample,
-          ...(practice.earlier ? earlierPeriods : {}),
+          ...periods,
           mappings: confirmedMappings,
           filters: practice.project ? { project: [practice.project] } : {},
         },
@@ -137,14 +238,7 @@ export function QuickGuide({
         undefined,
         state.freshnessDays,
       ),
-    [
-      sample,
-      earlierPeriods,
-      confirmedMappings,
-      practice.earlier,
-      practice.project,
-      state.freshnessDays,
-    ],
+    [sample, periods, confirmedMappings, practice.project, state.freshnessDays],
   );
   const projects = filterOptions(sample.sources, confirmedMappings).find(
     (field) => field.field === "project",
@@ -155,24 +249,16 @@ export function QuickGuide({
           (result) => result.kpiId === practice.inspected,
         )
       : undefined;
-  const month = (date: string) => monthFormat.format(new Date(date));
+  const month = (date: string) => reportingMonthLabel.format(new Date(date));
 
   function choose(change: Partial<typeof practice>) {
-    setPractice({ ...practice, ...change });
+    onPractice({ ...practice, ...change });
     setError("");
   }
 
   function goTo(next: number) {
     setError("");
-    setStep(next);
-  }
-
-  function finish() {
-    patch({ guideSeen: true });
-    setOpen(false);
-    setPractice(initialPractice);
-    goTo(0);
-    requestAnimationFrame(() => opener.current?.focus());
+    onStep?.(next);
   }
 
   function next() {
@@ -182,7 +268,7 @@ export function QuickGuide({
         "Choose at least one more KPI to track beside revenue.",
       practice.revenueField !== confirmedField &&
         "Choose the source column that holds total revenue. Check the sample rows for a clue.",
-      !practice.earlier &&
+      selectedMonth === sample.dateRange.start &&
         !practice.project &&
         (projects
           ? "Change the reporting month or select a project to see the numbers update."
@@ -195,7 +281,7 @@ export function QuickGuide({
       setError(issue);
       return;
     }
-    if (step + 1 === lessons.length) finish();
+    if (standalone || step + 1 === lessons.length) onFinish();
     else goTo(step + 1);
   }
 
@@ -259,15 +345,16 @@ export function QuickGuide({
       <label className="field">
         Reporting month
         <select
-          value={practice.earlier ? "earlier" : "latest"}
+          value={selectedMonth}
           onChange={(event) =>
-            choose({ earlier: event.target.value === "earlier", inspected: "" })
+            choose({ reportingMonth: event.target.value, inspected: "" })
           }
         >
-          <option value="latest">{month(sample.dateRange.start)}</option>
-          <option value="earlier">
-            {month(earlierPeriods.dateRange.start)}
-          </option>
+          {months.map((date) => (
+            <option key={date} value={date}>
+              {month(date)}
+            </option>
+          ))}
         </select>
       </label>
       {projects && (
@@ -322,8 +409,8 @@ export function QuickGuide({
       <button
         className="secondary"
         onClick={() => {
-          finish();
-          onOpenPractice({
+          onFinish();
+          onOpenPractice?.({
             ...dashboard,
             name: `${dashboard.name} (practice)`,
           });
@@ -335,7 +422,7 @@ export function QuickGuide({
   ];
 
   const instructions = [
-    "Pick the fictional business you want to explore. The preview switches to that business.",
+    "Pick a sample business to explore. The preview switches to your selection.",
     "Choose the indicators that help you answer a business question. Each one appears in your preview.",
     "Use the sample CSV to find the column that should feed total revenue.",
     projects
@@ -347,106 +434,83 @@ export function QuickGuide({
   ];
 
   return (
-    <div className="quick-guide-slot">
-      {state.guideSeen ? (
-        <button
-          ref={opener}
-          className="text-button quick-guide-reopen"
-          onClick={() => setOpen(true)}
-        >
-          {started ? "Resume guide" : "Quick guide"}
-        </button>
-      ) : (
-        <section className="quick-guide" aria-label="Quick guide">
-          <div className="quick-guide-copy">
-            <h2>Explore a dashboard hands-on</h2>
-            <p>
-              Practice with a fictional business before setting up your own
-              dashboard.
-            </p>
-          </div>
-          <div className="actions quick-guide-actions">
-            <button
-              ref={opener}
-              className="primary"
-              onClick={() => setOpen(true)}
-            >
-              {started ? "Resume guide" : "Start guide"} <Icon name="arrow" />
-            </button>
-            <button className="text-button" onClick={finish}>
-              Skip guide
-            </button>
-          </div>
-        </section>
-      )}
-      {open && (
-        <Sheet
-          className="guide-sheet"
-          title={lessons[step][1]}
-          eyebrow={`Quick guide · ${step + 1} of ${lessons.length}`}
-          onClose={() => setOpen(false)}
-          footer={
-            <div className="guide-controls">
-              <button className="text-button" onClick={() => setOpen(false)}>
-                Pause guide
+    <Sheet
+      className="guide-sheet"
+      title={lessons[step][1]}
+      eyebrow={
+        standalone
+          ? "Practice exercise"
+          : `Quick guide · ${step + 1} of ${lessons.length}`
+      }
+      onClose={onPause}
+      footer={
+        <div className="guide-controls">
+          <button className="text-button" onClick={onPause}>
+            {standalone ? "Back to dashboard" : "Pause guide"}
+          </button>
+          <div className="actions">
+            {!standalone && step > 0 && (
+              <button className="secondary" onClick={() => goTo(step - 1)}>
+                Back
               </button>
-              <div className="actions">
-                {step > 0 && (
-                  <button className="secondary" onClick={() => goTo(step - 1)}>
-                    Back
-                  </button>
-                )}
-                <button className="primary" onClick={next}>
-                  {step + 1 === lessons.length ? "Done" : "Continue"}{" "}
-                  <Icon
-                    name={step + 1 === lessons.length ? "check" : "arrow"}
-                  />
-                </button>
-              </div>
-            </div>
-          }
-        >
-          <ol className="guide-progress" aria-label="Guide steps">
-            {lessons.map(([label], index) => (
-              <li
-                key={label}
-                data-complete={index < step}
-                aria-current={index === step ? "step" : undefined}
-              >
-                <span aria-hidden="true">
-                  {index < step ? <Icon name="check" size={14} /> : index + 1}
-                </span>{" "}
-                {label}
-              </li>
-            ))}
-          </ol>
-          <div className="guide-layout" key={step}>
-            <div className="guide-exercise">
-              <p>{instructions[step]}</p>
-              {exercises[step]}
-              {error && (
-                <p className="error" id="quick-guide-error" role="alert">
-                  {error}
-                </p>
-              )}
-            </div>
-            {step === 2 ? (
-              <GuideSource source={source} fields={fields} />
-            ) : (
-              <GuideDashboard
-                dashboard={dashboard}
-                reportingMonth={month(dashboard.dateRange.start)}
-                onInspect={
-                  step === 4
-                    ? (result) => choose({ inspected: result.kpiId })
-                    : undefined
-                }
-                evidence={evidence}
-              />
             )}
+            <button className="primary" onClick={next}>
+              {standalone
+                ? "Finish exercise"
+                : step + 1 === lessons.length
+                  ? "Done"
+                  : "Continue"}{" "}
+              <Icon
+                name={
+                  standalone || step + 1 === lessons.length ? "check" : "arrow"
+                }
+              />
+            </button>
           </div>
-        </Sheet>
+        </div>
+      }
+    >
+      {!standalone && (
+        <ol className="guide-progress" aria-label="Guide steps">
+          {lessons.map(([label], index) => (
+            <li
+              key={label}
+              data-complete={index < step}
+              aria-current={index === step ? "step" : undefined}
+            >
+              <span aria-hidden="true">
+                {index < step ? <Icon name="check" size={14} /> : index + 1}
+              </span>{" "}
+              {label}
+            </li>
+          ))}
+        </ol>
       )}
-    </div>
+      <div className="guide-layout" key={step}>
+        <div className="guide-exercise">
+          <p>{instructions[step]}</p>
+          {exercises[step]}
+          {error && (
+            <p className="error" id="quick-guide-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        {step === 2 ? (
+          <GuideSource source={source} fields={fields} />
+        ) : (
+          <GuideDashboard
+            dashboard={dashboard}
+            reportingMonth={month(dashboard.dateRange.start)}
+            onInspect={
+              step === 4
+                ? (result) => choose({ inspected: result.kpiId })
+                : undefined
+            }
+            evidence={evidence}
+          />
+        )}
+      </div>
+    </Sheet>
   );
 }

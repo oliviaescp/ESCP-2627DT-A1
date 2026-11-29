@@ -67,22 +67,17 @@ export function statusFor(
   if (relative + 1e-9 >= definition.warningThreshold) return "watch";
   return "on-track";
 }
-function compute(
-  formula: string,
-  inputs: number[],
-  definition: KpiDefinition,
-): number | undefined {
+function compute(formula: string, inputs: number[]): number | undefined {
   if (formula === "sum" || formula === "mean") return inputs[0];
   if (formula === "ratio")
     return inputs[1] === 0 ? undefined : (inputs[0] / inputs[1]) * 100;
   // Growth is resolved after both periods are evaluated.
   if (formula === "growth") return inputs[0];
-  if (definition.custom) return undefined;
   return undefined;
 }
 const formulaText = (definition: KpiDefinition) =>
-  definition.custom
-    ? "Metadata only — no calculation configured."
+  definition.custom && !definition.requiredInputs.length
+    ? "Calculation setup required"
     : definition.formulaKey === "growth"
       ? "(Current revenue − comparison revenue) ÷ comparison revenue × 100"
       : definition.formulaKey === "ratio"
@@ -114,10 +109,8 @@ export function calculateKpi(
     operands: {},
     series: [],
   };
-  if (definition.custom) {
-    notes.push(
-      "Custom KPI is stored as metadata only. No value is calculated.",
-    );
+  if (definition.custom && !definition.requiredInputs.length) {
+    notes.push("Add a calculated KPI to track this measure.");
     return base;
   }
   if (
@@ -285,7 +278,11 @@ export function calculateKpi(
         return undefined;
       }
       const valid = numbers as number[];
-      if (mapping.inputName !== "revenue" && valid.some((value) => value < 0)) {
+      if (
+        !definition.custom &&
+        mapping.inputName !== "revenue" &&
+        valid.some((value) => value < 0)
+      ) {
         if (!quiet)
           notes.push(
             `${mapping.sourceField} contains a negative count, cost, hours, or score. Review the input.`,
@@ -348,7 +345,7 @@ export function calculateKpi(
   base.operands = Object.fromEntries(
     definition.requiredInputs.map((input, index) => [input, operands[index]]),
   );
-  let value = compute(definition.formulaKey, operands, definition);
+  let value = compute(definition.formulaKey, operands);
   const previousKeys = previous.map((item) =>
     JSON.stringify(source.fieldNames.map((field) => item.row[field])),
   );
@@ -362,7 +359,7 @@ export function calculateKpi(
     ? undefined
     : aggregate(previous, true);
   let previousValue = previousOperands
-    ? compute(definition.formulaKey, previousOperands, definition)
+    ? compute(definition.formulaKey, previousOperands)
     : undefined;
   if (definition.formulaKey === "growth") {
     if (!previousOperands || previousOperands[0] === 0) {
@@ -413,17 +410,11 @@ export function calculateKpi(
         current.filter((item) => item.date!.startsWith(month)),
         true,
       );
-      const point = values
-        ? compute(definition.formulaKey, values, definition)
-        : undefined;
+      const point = values ? compute(definition.formulaKey, values) : undefined;
       return point !== undefined && Number.isFinite(point)
         ? [{ date: month + "-01", value: point }]
         : [];
     });
-  if (source.isSample)
-    notes.push(
-      "Fictional demonstration data; these are not live business results.",
-    );
   notes.push(...source.warnings.filter((warning) => !notes.includes(warning)));
   return base;
 }
