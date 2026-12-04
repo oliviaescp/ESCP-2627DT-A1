@@ -1,5 +1,13 @@
 export type SampleScenario = "restaurant" | "consulting";
-export type Scenario = SampleScenario | "custom";
+export type TemplateScenario =
+  | SampleScenario
+  | "retail"
+  | "ecommerce"
+  | "manufacturing"
+  | "saas"
+  | "real-estate"
+  | "other";
+export type Scenario = TemplateScenario | "custom";
 export type GuideLesson = "filters" | "evidence";
 export type GuidePractice = {
   scenario: SampleScenario | null;
@@ -24,6 +32,8 @@ export type UserContext = {
   companyOrProject: string;
   goal: string;
   scenario: Scenario;
+  /** Free-text business type, used when the "Other business" template is chosen. */
+  businessType?: string;
 };
 export type Assumption = {
   id: string;

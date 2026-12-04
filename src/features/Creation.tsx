@@ -11,7 +11,12 @@ import {
   withSampleData,
 } from "../app/workflow";
 import type { Draft, KpiDefinition, Scenario } from "../domain/models";
-import { recommendKpis } from "../domain/kpiDefinitions";
+import { INPUT_ALIASES, recommendKpis } from "../domain/kpiDefinitions";
+import {
+  BUSINESS_TEMPLATES,
+  getTemplate,
+  isSampleScenario,
+} from "../domain/businessTemplates";
 import { getDefaultRanges } from "../domain/sampleScenarios";
 import { suggestMappings } from "../domain/mappingRules";
 import { parseFile, createDataSource } from "../infrastructure/parsers";
@@ -20,11 +25,12 @@ import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 const steps = ["context", "kpis", "upload", "mapping", "generating"];
 const stepLabels = ["Decision", "KPIs", "Data", "Review"];
-const scenarios = [
+const scenarios: [Scenario, string, string][] = [
   ["custom", "Custom", "Start with an empty dashboard"],
-  ["restaurant", "Restaurant", "Sales, food costs, and repeat customers"],
-  ["consulting", "Consulting", "Projects, delivery, and team capacity"],
-] as const;
+  ...BUSINESS_TEMPLATES.map(
+    (t) => [t.id, t.label, t.description] as [Scenario, string, string],
+  ),
+];
 const titles = [
   "Start with a decision",
   "What matters to you?",
@@ -109,6 +115,7 @@ export function Creation() {
     for (const field of [
       "industry",
       "sector",
+      "position",
       "companyOrProject",
       "goal",
     ] as const) {
@@ -275,6 +282,13 @@ export function Creation() {
     `${kpi.name} ${kpi.category}`.toLowerCase().includes(query),
   );
   const suggested = draft.mappings.filter((m) => m.status === "suggested");
+  const expectedColumns = [
+    ...new Set(
+      ["date", ...draft.definitions.flatMap((d) => d.requiredInputs)].map(
+        (input) => INPUT_ALIASES[input]?.[0] ?? input,
+      ),
+    ),
+  ];
   const advancedDates = index === 3 && !!error && /periods/.test(error);
   return (
     <Sheet
@@ -351,6 +365,30 @@ export function Creation() {
               </button>
             ))}
           </div>
+          {draft.context.scenario === "other" && (
+            <label className="field">
+              <span id="business-type-label">Type of business</span>
+              <input
+                aria-labelledby="business-type-label"
+                aria-describedby="business-type-hint"
+                maxLength={150}
+                value={draft.context.businessType ?? ""}
+                onChange={(e) =>
+                  update({
+                    context: {
+                      ...draft.context,
+                      businessType: e.target.value,
+                    },
+                  })
+                }
+              />
+              <small id="business-type-hint">
+                Optional. For example, “Bakery”, “Hair salon”, or “Logistics”.
+                You start with general KPIs and can add or remove any of them
+                in the next step.
+              </small>
+            </label>
+          )}
           <label className="field">
             <span id="company-label">Company or project</span>
             <input
@@ -582,12 +620,27 @@ export function Creation() {
           <p>
             Choose CSV or XLSX files. Next you’ll match the columns to each KPI.
           </p>
-          {draft.context.scenario !== "custom" && (
+          {isSampleScenario(draft.context.scenario) && (
             <button className="secondary" disabled={busy} onClick={loadSample}>
               {draft.sources.length ? "Replace with" : "Load"}{" "}
               {draft.context.scenario} sample data
             </button>
           )}
+          {!isSampleScenario(draft.context.scenario) &&
+            draft.context.scenario !== "custom" && (
+              <p className="notice">
+                The {getTemplate(draft.context.scenario)?.label} template has no
+                sample data yet. Upload your own file.
+              </p>
+            )}
+          {!isSampleScenario(draft.context.scenario) &&
+            expectedColumns.length > 0 && (
+              <p className="subtitle">
+                Columns that are matched automatically:{" "}
+                {expectedColumns.join(", ")}. Other column names can be
+                matched by hand in the next step.
+              </p>
+            )}
           <p className="notice">
             Up to 5 files per dashboard · 2 MB and 5,000 rows per file
           </p>

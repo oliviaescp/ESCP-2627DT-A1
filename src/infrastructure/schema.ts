@@ -23,7 +23,18 @@ const context = z.object({
   position: text,
   companyOrProject: text,
   goal: text,
-  scenario: z.enum(["restaurant", "consulting", "custom"]),
+  scenario: z.enum([
+    "restaurant",
+    "consulting",
+    "retail",
+    "ecommerce",
+    "manufacturing",
+    "saas",
+    "real-estate",
+    "other",
+    "custom",
+  ]),
+  businessType: text.optional(),
 });
 const assumption = z.object({
   id,

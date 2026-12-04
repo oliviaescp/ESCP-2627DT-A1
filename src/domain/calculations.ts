@@ -67,6 +67,22 @@ export function statusFor(
   if (relative + 1e-9 >= definition.warningThreshold) return "watch";
   return "on-track";
 }
+// Ratios whose numerator is part of its denominator, so it can never exceed it.
+const BOUNDED_NUMERATORS = [
+  "repeat_customers",
+  "completed_projects",
+  "delivery_revenue",
+  "gross_profit",
+  "out_of_stock_items",
+  "returned_orders",
+  "abandoned_carts",
+  "defective_units",
+  "on_time_deliveries",
+  "machine_hours_used",
+  "churned_customers",
+  "converted_trials",
+  "occupied_units",
+];
 function compute(formula: string, inputs: number[]): number | undefined {
   if (formula === "sum" || formula === "mean") return inputs[0];
   if (formula === "ratio")
@@ -310,9 +326,7 @@ export function calculateKpi(
   if (!operands) return base;
   if (
     definition.formulaKey === "ratio" &&
-    ["repeat_customers", "completed_projects", "delivery_revenue"].includes(
-      definition.requiredInputs[0],
-    ) &&
+    BOUNDED_NUMERATORS.includes(definition.requiredInputs[0]) &&
     current.some(
       (item) =>
         parseNumber(item.row[numericMappings[0].sourceField])! >
@@ -332,9 +346,7 @@ export function calculateKpi(
   }
   if (
     definition.formulaKey === "ratio" &&
-    ["repeat_customers", "completed_projects", "delivery_revenue"].includes(
-      definition.requiredInputs[0],
-    ) &&
+    BOUNDED_NUMERATORS.includes(definition.requiredInputs[0]) &&
     operands[0] > operands[1]
   ) {
     notes.push(
