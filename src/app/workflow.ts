@@ -1,5 +1,6 @@
 import type { DataSource, Dashboard, Draft, Scenario } from "../domain/models";
 import { recommendKpis } from "../domain/kpiDefinitions";
+import { getTemplate, isSampleScenario } from "../domain/businessTemplates";
 import { calculateAll } from "../domain/calculations";
 import { generateWarnings } from "../domain/warningRules";
 import { suggestMappings } from "../domain/mappingRules";
@@ -27,36 +28,27 @@ export function newDraft(scenario: Scenario = "restaurant"): Draft {
       filters: {},
     };
   }
+  const template = getTemplate(scenario)!;
   return {
     context: {
-      industry:
-        scenario === "restaurant" ? "Hospitality" : "Professional services",
-      sector:
-        scenario === "restaurant" ? "Independent restaurant" : "Consulting",
-      position: "Manager",
-      companyOrProject:
-        scenario === "restaurant"
-          ? "Northstar Kitchen"
-          : "Northstar Consulting",
-      goal:
-        scenario === "restaurant"
-          ? "Assess readiness to open a second location"
-          : "Improve delivery while maintaining team capacity",
+      industry: template.industry,
+      sector: template.sector,
+      position: template.position,
+      companyOrProject: template.companyOrProject,
+      goal: template.goal,
       scenario,
     },
-    assumptions: [
-      {
-        id: uid(),
-        title:
-          scenario === "restaurant" ? "Menu relaunch" : "Delivery improvement",
-        description: "Original decision rationale",
-        expectedOutcome:
-          scenario === "restaurant"
-            ? "Grow monthly revenue by 10% without increasing the food cost ratio."
-            : "Reach 80% project completion and 75% utilization.",
-        createdAt: new Date().toISOString(),
-      },
-    ],
+    assumptions: template.expectedOutcome
+      ? [
+          {
+            id: uid(),
+            title: template.assumptionTitle ?? "Decision assumption",
+            description: "Original decision rationale",
+            expectedOutcome: template.expectedOutcome,
+            createdAt: new Date().toISOString(),
+          },
+        ]
+      : [],
     definitions: recommendKpis(scenario).slice(0, 4),
     sources: [],
     mappings: [],
@@ -66,7 +58,7 @@ export function newDraft(scenario: Scenario = "restaurant"): Draft {
   };
 }
 export function withSampleData(draft: Draft): Draft {
-  if (draft.context.scenario === "custom") return draft;
+  if (!isSampleScenario(draft.context.scenario)) return draft;
   const sources = createSampleSources(draft.context.scenario);
   return {
     ...draft,
