@@ -1,4 +1,5 @@
 import { Badge } from "../components/Badge";
+import { scenarioLabel } from "../domain/businessTemplates";
 import type { ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { confirmFields, newDraft, withSampleData } from "../app/workflow";
@@ -137,7 +138,7 @@ export function Overview({
       <div className="saved-grid">
         {dashboards.map((dashboard) => (
           <article className="panel saved-card" key={dashboard.id}>
-            <p className="eyebrow">{dashboard.context.scenario}</p>
+            <p className="eyebrow">{scenarioLabel(dashboard.context)}</p>
             <h2>{dashboard.name}</h2>
             <p>{dashboard.context.goal}</p>
             <small>

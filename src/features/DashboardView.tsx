@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { scenarioLabel } from "../domain/businessTemplates";
 import {
   ResponsiveContainer,
   LineChart,
@@ -572,12 +573,7 @@ export function DashboardView({
       <header className="dashboard-heading">
         <div>
           <p className="eyebrow">
-            {dashboard.context.scenario === "custom"
-              ? "Custom"
-              : dashboard.context.scenario === "restaurant"
-                ? "Restaurant"
-                : "Consulting"}{" "}
-            dashboard
+{scenarioLabel(dashboard.context)} dashboard
           </p>
           <h1>{dashboard.name}</h1>
           <p className="subtitle">{dashboard.context.goal}</p>
