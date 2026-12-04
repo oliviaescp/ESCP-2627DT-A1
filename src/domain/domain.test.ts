@@ -5,7 +5,16 @@ import {
   parseNumber,
   statusFor,
 } from "./calculations";
-import { KPI_DEFINITIONS, recommendKpis } from "./kpiDefinitions";
+import {
+  INPUT_ALIASES,
+  KPI_DEFINITIONS,
+  recommendKpis,
+} from "./kpiDefinitions";
+import {
+  BUSINESS_TEMPLATES,
+  isSampleScenario,
+  scenarioLabel,
+} from "./businessTemplates";
 import { suggestMappings } from "./mappingRules";
 import {
   createSampleSources,
@@ -454,5 +463,81 @@ describe("mapping and warning rules", () => {
         (w) => w.ruleKey === "conflicting-source" && w.priority === "high",
       ),
     ).toBe(true);
+  });
+});
+describe("business templates", () => {
+  const upload = (fields: string[], rows: Record<string, unknown>[]): DataSource => ({
+    id: "upload",
+    name: "upload.csv",
+    type: "csv",
+    isSample: false,
+    rowCount: rows.length,
+    fieldNames: fields,
+    rows,
+    period: { start: "2026-05-01", end: "2026-06-30" },
+    uploadedAt: "2026-07-01T00:00:00.000Z",
+    freshness: "current",
+    status: "valid",
+    warnings: [],
+  });
+  it("recommends only existing KPIs whose inputs have column aliases", () => {
+    const ids = KPI_DEFINITIONS.map((k) => k.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const template of BUSINESS_TEMPLATES) {
+      const recommended = recommendKpis(template.id);
+      expect(recommended.map((k) => k.id)).toEqual(template.kpiIds);
+      for (const k of recommended)
+        for (const input of k.requiredInputs)
+          expect(INPUT_ALIASES[input]?.length ?? 0).toBeGreaterThan(0);
+    }
+  });
+  it("offers sample data only for restaurant and consulting", () => {
+    expect(BUSINESS_TEMPLATES.filter((t) => isSampleScenario(t.id)).map((t) => t.id)).toEqual([
+      "restaurant",
+      "consulting",
+    ]);
+  });
+  it("labels the Other template with the typed business type", () => {
+    expect(scenarioLabel({ scenario: "other", businessType: " Bakery " })).toBe("Bakery");
+    expect(scenarioLabel({ scenario: "other" })).toBe("Other business");
+    expect(scenarioLabel({ scenario: "saas" })).toBe("Software / SaaS");
+    expect(scenarioLabel({ scenario: "custom" })).toBe("Custom");
+  });
+  it("maps and calculates an e-commerce upload by column name", () => {
+    const source = upload(
+      ["Date", "Orders", "Website sessions", "Returned orders"],
+      [
+        { Date: "2026-05-01", Orders: 300, "Website sessions": 10000, "Returned orders": 30 },
+        { Date: "2026-06-01", Orders: 400, "Website sessions": 10000, "Returned orders": 20 },
+      ],
+    );
+    const defs = recommendKpis("ecommerce").filter((k) =>
+      ["online-conversion", "return-rate"].includes(k.id),
+    );
+    const mappings = suggestMappings([source], defs).map((m) => ({
+      ...m,
+      status: "confirmed" as const,
+    }));
+    expect(mappings.every((m) => m.confidence === 0.98)).toBe(true);
+    const june = { start: "2026-06-01", end: "2026-06-30" };
+    expect(calculateKpi(defs[0], [source], mappings, june).value).toBe(4);
+    expect(calculateKpi(defs[1], [source], mappings, june).value).toBe(5);
+  });
+  it("rejects a scrap rate whose defective units exceed units produced", () => {
+    const source = upload(
+      ["Date", "Defective units", "Units produced"],
+      [{ Date: "2026-06-01", "Defective units": 500, "Units produced": 100 }],
+    );
+    const scrap = definition("scrap-rate");
+    const mappings = suggestMappings([source], [scrap]).map((m) => ({
+      ...m,
+      status: "confirmed" as const,
+    }));
+    const result = calculateKpi(scrap, [source], mappings, {
+      start: "2026-06-01",
+      end: "2026-06-30",
+    });
+    expect(result.value).toBeUndefined();
+    expect(result.status).toBe("unavailable");
   });
 });
