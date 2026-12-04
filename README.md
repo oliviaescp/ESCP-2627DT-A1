@@ -1,6 +1,6 @@
 # dAIshi
 
-A functional, phone-first prototype for evidence-based business dashboards. Choose a restaurant or consulting context, record an assumption, select KPIs and targets, load fictional data or local CSV/XLSX files, confirm mappings, and generate an editable dashboard with traceable results.
+A functional, phone-first prototype for evidence-based business dashboards. Choose a business template (restaurant, consulting, retail store, e-commerce, manufacturing, software/SaaS, real estate, or other business) or start blank, record an assumption, select KPIs and targets, load fictional data or local CSV/XLSX files, confirm mappings, and generate an editable dashboard with traceable results.
 
 [Live prototype](https://oliviaescp.github.io/ESCP-2627DT-A1/) · [Live Storybook](https://oliviaescp.github.io/ESCP-2627DT-A1/storybook/)
 
@@ -62,7 +62,7 @@ Browser tests use system Chromium at `/usr/bin/chromium` when available. On anot
 
 On Overview, choose **Create custom dashboard** to start with empty fields, or choose a template for suggested KPIs. **Restaurant sample** and **Consulting sample** open ready-to-review example dashboards. The seven-step guide keeps your progress after refresh. Use **Practice dates and filters** or **Practice reading evidence** to open a standalone exercise from the relevant dashboard panel.
 
-1. Choose **Create your first dashboard** to set up your own view. Pick a scenario and add a decision or goal. **Advanced context** holds the role, industry, and original assumption.
+1. Choose **Create your first dashboard** to set up your own view. Pick a template and add a decision or goal. Templates pre-select recommended KPIs; only Restaurant and Consulting include fictional sample data. **Other business** lets you type your business type and starts with general KPIs. **Advanced context** holds the role, industry, and original assumption.
 2. Select the KPIs you want to track. Open **Targets and alerts** for a KPI to edit its target and thresholds or change its position.
 3. Load a fictional sample or choose fictional CSV/XLSX files. Review detected columns and file notes.
 4. Review the field mappings. Confirm them individually or use **Confirm fields and generate** to approve the selected fields and open the dashboard. A KPI with missing inputs explains why its value is unavailable.
@@ -75,9 +75,9 @@ On Overview, choose **Create custom dashboard** to start with empty fields, or c
 - Currency is EUR. Percentage values and targets use 0–100.
 - Revenue is summed over the selected reporting period. The default is the latest month in the source; a target applies to the entire selected period and is not automatically prorated. Source history charts show monthly values separately from the reporting-period cards.
 - Revenue growth = `(current revenue − comparison revenue) / comparison revenue × 100`.
-- Food cost, repeat customer, delivery share, completion, and utilization are ratios of summed numerator and denominator inputs, multiplied by 100. Ratios are weighted by their underlying totals, not averaged row percentages.
-- Team/client satisfaction uses an equal-row arithmetic mean on a 0–10 scale.
-- Project revenue and overdue tasks use sums. Project completion uses explicit completed/total counts; no project-status-to-count inference is made.
+- Food cost, repeat customer, delivery share, completion, utilization, and the template ratios (gross margin, conversion, stockout, return, cart abandonment, marketing cost, scrap, on-time delivery, machine utilization, churn, trial conversion, occupancy, rent collection, and maintenance cost) are ratios of summed numerator and denominator inputs, multiplied by 100. Ratios are weighted by their underlying totals, not averaged row percentages.
+- Team/client/tenant satisfaction uses an equal-row arithmetic mean on a 0–10 scale.
+- Project revenue, overdue tasks, production volume, recurring revenue, new customers, and rental income use sums. Project completion uses explicit completed/total counts; no project-status-to-count inference is made.
 - Each KPI requires confirmed date and numeric mappings from one file. Separate files may support different KPIs. Automatic cross-file joins are intentionally unsupported; combine related inputs into one period-aligned file.
 - Missing/invalid values, zero denominators, invalid dates, duplicate rows, and impossible population ratios result in an unavailable KPI with an explanation. A missing comparison makes the trend unknown. Growth requires a valid nonzero comparison.
 - Warning and critical thresholds default to 5% and 10% relative adverse deviation from the target, adjusted for higher/lower-is-better. At a zero target, any adverse deviation is critical. Percentage-point deltas differ from relative warning thresholds. The interface explains this distinction.
