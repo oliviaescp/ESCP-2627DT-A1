@@ -57,29 +57,51 @@ function SourcesEvidence({
   references: SourceReference[];
   onReviewSource: (id: string) => void;
 }) {
+  const grouped = new Map<string, SourceReference[]>();
+  for (const reference of references) {
+    const key = JSON.stringify([
+      reference.sourceId,
+      reference.sheet,
+      reference.period.start,
+      reference.period.end,
+      reference.rowCount,
+    ]);
+    const current = grouped.get(key);
+    if (current) current.push(reference);
+    else grouped.set(key, [reference]);
+  }
   return (
     <div className="stack">
       {references.length === 0 ? (
         <p>No confirmed source supports this result.</p>
       ) : (
-        references.map((r, i) => (
-          <div className="notice" key={`${r.sourceId}-${r.field}-${i}`}>
-            <strong>{r.sourceName}</strong>
-            <p>
-              Field: {r.field} → {r.inputName}
-              {r.sheet ? ` · Sheet: ${r.sheet}` : ""}
-            </p>
-            <p>
-              {rangeLabel(r.period)} · {r.rowCount} supporting rows
-            </p>
-            <button
-              className="text-button"
-              onClick={() => onReviewSource(r.sourceId)}
-            >
-              Review source <Icon name="arrow" />
-            </button>
-          </div>
-        ))
+        [...grouped].map(([key, fields]) => {
+          const [source] = fields;
+          const columns = new Set(
+            fields.map((field) => `${field.field} → ${field.inputName}`),
+          );
+          return (
+            <div className="notice evidence-source" key={key}>
+              <strong>{source.sourceName}</strong>
+              <p>
+                {rangeLabel(source.period)} · {source.rowCount}{" "}
+                {source.rowCount === 1 ? "supporting row" : "supporting rows"}
+                {source.sheet && ` · ${source.sheet}`}
+              </p>
+              <ul aria-label="Mapped fields">
+                {[...columns].map((column) => (
+                  <li key={column}>{column}</li>
+                ))}
+              </ul>
+              <button
+                className="text-button"
+                onClick={() => onReviewSource(source.sourceId)}
+              >
+                Review source <Icon name="arrow" />
+              </button>
+            </div>
+          );
+        })
       )}
     </div>
   );
@@ -99,6 +121,9 @@ export function WarningDetails({
 }) {
   const [note, setNote] = useState(review?.note ?? "");
   const [reviewed, setReviewed] = useState(Boolean(review?.reviewedAt));
+  const reviewChanged =
+    note.trim() !== (review?.note ?? "") ||
+    reviewed !== Boolean(review?.reviewedAt);
   return (
     <Sheet
       title={warning.title}
@@ -112,6 +137,7 @@ export function WarningDetails({
           {onSaveReview && (
             <button
               className="primary"
+              disabled={!reviewChanged}
               onClick={() => {
                 onSaveReview({
                   note: note.trim(),
@@ -828,7 +854,16 @@ export function DashboardView({
           <p className="subtitle">{dashboard.context.goal}</p>
         </div>
         <div className="actions dashboard-action-row">{actions}</div>
-        <details className="dashboard-mobile-actions">
+        <details
+          className="dashboard-mobile-actions"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && event.currentTarget.open) {
+              event.preventDefault();
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}
+        >
           <summary className="secondary">
             More <Icon name="chevron" size={14} />
           </summary>
@@ -841,6 +876,7 @@ export function DashboardView({
         sourceLabel={sampleLabel}
         open={filterOpen}
         onOpenChange={setFilterOpen}
+        changedKpis={changed?.size}
         onGuideHelp={onGuideHelp && (() => onGuideHelp("filters"))}
       />
       <p className="sr-only" role="status" aria-atomic="true">

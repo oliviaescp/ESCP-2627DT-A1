@@ -395,6 +395,7 @@ export default function App() {
             element={
               <SourcesView
                 sources={sources}
+                onCreate={create}
                 onDelete={deleteSource}
                 onReplace={replace}
               />

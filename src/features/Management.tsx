@@ -6,7 +6,7 @@ import type {
   WarningReview,
 } from "../domain/models";
 import { getWarningReview } from "../domain/warningReviews";
-import { dashboardReview } from "../domain/dashboardReview";
+import { dashboardReview, formatPeriod } from "../domain/dashboardReview";
 import { playInterfaceSound } from "../infrastructure/interfaceSound";
 import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
@@ -35,22 +35,43 @@ export function SourceDetails({
         <Badge status={source.status === "valid" ? "on-track" : "watch"}>
           {source.status.replaceAll("-", " ")}
         </Badge>
-        <p>
-          {source.isSample ? "Sample data" : "Uploaded file"} ·{" "}
-          {source.type.toUpperCase()}
-        </p>
-        <p>
-          {source.rowCount} rows · {source.fieldNames.length} fields
-        </p>
-        <p>
-          Source period:{" "}
-          {source.period
-            ? `${source.period.start} – ${source.period.end}`
-            : "Unknown; confirm a date mapping before calculation."}
-        </p>
-        <p>Imported {new Date(source.uploadedAt).toLocaleString()}</p>
-        {source.selectedSheet && <p>Sheet: {source.selectedSheet}</p>}
-        <p>Freshness: {source.freshness}</p>
+        <dl className="source-facts">
+          <div>
+            <dt>Source</dt>
+            <dd>
+              {source.isSample ? "Sample data" : "Uploaded file"} ·{" "}
+              {source.type.toUpperCase()}
+            </dd>
+          </div>
+          <div>
+            <dt>Coverage</dt>
+            <dd>
+              {source.period
+                ? formatPeriod(source.period)
+                : "Confirm a date mapping to find the period."}
+            </dd>
+          </div>
+          <div>
+            <dt>Size</dt>
+            <dd>
+              {source.rowCount} rows · {source.fieldNames.length} fields
+            </dd>
+          </div>
+          <div>
+            <dt>Imported</dt>
+            <dd>{new Date(source.uploadedAt).toLocaleString()}</dd>
+          </div>
+          {source.selectedSheet && (
+            <div>
+              <dt>Worksheet</dt>
+              <dd>{source.selectedSheet}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Freshness</dt>
+            <dd>{source.freshness}</dd>
+          </div>
+        </dl>
         {source.warnings.length > 0 && (
           <section className="notice">
             <h3>Data quality</h3>
@@ -72,7 +93,7 @@ export function SourceDetails({
             {source.rows.slice(0, 20).map((row, i) => (
               <details className="notice" key={i}>
                 <summary>Data row {i + 1}</summary>
-                <dl>
+                <dl className="source-facts">
                   {source.fieldNames.map((field) => (
                     <div key={field}>
                       <dt>
@@ -103,28 +124,34 @@ export function SourceDetails({
 }
 export function SourcesView({
   sources,
+  onCreate,
   onDelete,
   onReplace,
 }: {
   sources: DataSource[];
+  onCreate: () => void;
   onDelete: (id: string) => void;
   onReplace: (id: string, file: File) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<DataSource | null>(null),
     [deleting, setDeleting] = useState<DataSource | null>(null),
-    [error, setError] = useState(""),
+    [error, setError] = useState<{ sourceId: string; message: string } | null>(
+      null,
+    ),
     [busy, setBusy] = useState<string | null>(null);
   async function replace(source: DataSource, file: File) {
     setBusy(source.id);
-    setError("");
+    setError(null);
     try {
       await onReplace(source.id, file);
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Replacement failed. The original source is unchanged. Try a smaller valid CSV or XLSX file.",
-      );
+      setError({
+        sourceId: source.id,
+        message:
+          e instanceof Error
+            ? e.message
+            : "Replacement failed. The original source is unchanged. Try a smaller valid CSV or XLSX file.",
+      });
     } finally {
       setBusy(null);
     }
@@ -136,24 +163,15 @@ export function SourcesView({
         <h1>Data sources</h1>
         <p className="subtitle">The files behind your decisions.</p>
       </header>
-      <div className="notice">
-        <p>
-          Review mappings after replacing a source. Deleting a source affects
-          its linked KPIs.
-        </p>
-      </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
       {!sources.length ? (
         <section className="panel">
           <h2>No sources yet</h2>
           <p>
-            Create a dashboard with the + action to load sample data or upload a
-            CSV or XLSX file.
+            Start a dashboard to upload a CSV or XLSX file or load sample data.
           </p>
+          <button className="primary" onClick={onCreate}>
+            Set up a dashboard <Icon name="arrow" />
+          </button>
         </section>
       ) : (
         sources.map((s) => (
@@ -181,11 +199,7 @@ export function SourcesView({
                 </Badge>
               </div>
             </div>
-            {s.period && (
-              <p>
-                {s.period.start} – {s.period.end}
-              </p>
-            )}
+            {s.period && <p>{formatPeriod(s.period)}</p>}
             {s.warnings.length > 0 && (
               <p className="notice">
                 {s.warnings.length} data-quality notes. Review the source before
@@ -205,7 +219,7 @@ export function SourcesView({
               </button>
             </div>
             <label className="field">
-              {busy === s.id ? "Replacing source…" : "Replace with CSV or XLSX"}
+              Replace with CSV or XLSX
               <input
                 type="file"
                 accept=".csv,.xlsx"
@@ -217,6 +231,14 @@ export function SourcesView({
                 }}
               />
             </label>
+            {busy === s.id && (
+              <p role="status">Reading and validating the replacement…</p>
+            )}
+            {error?.sourceId === s.id && (
+              <p role="alert" className="error">
+                {error.message}
+              </p>
+            )}
             <small>
               Maximum 2 MB and 5,000 rows. Review mappings after replacing.
             </small>
@@ -297,6 +319,13 @@ export function AlertsView({
       dashboard.id === selected?.dashboardId &&
       warning.id === selected.warningId,
   );
+  const openCount =
+    setupAlerts.length +
+    warnings.filter(
+      ({ dashboard, warning }) =>
+        !getWarningReview(dashboard, warning)?.reviewedAt,
+    ).length;
+  const reviewedCount = setupAlerts.length + warnings.length - openCount;
   return (
     <div className="stack">
       <header className="page-heading">
@@ -307,8 +336,8 @@ export function AlertsView({
         </p>
       </header>
       <p>
-        {warnings.length + setupAlerts.length} alerts across {dashboards.length}{" "}
-        saved dashboards.
+        {openCount} open {openCount === 1 ? "alert" : "alerts"}
+        {reviewedCount > 0 && ` · ${reviewedCount} reviewed`}
       </p>
       {!warnings.length && !setupAlerts.length && (
         <section className="panel">

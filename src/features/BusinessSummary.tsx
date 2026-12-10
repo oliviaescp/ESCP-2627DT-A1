@@ -12,7 +12,7 @@ function comparisonPhrase(result: KpiResult) {
   const magnitude =
     result.unit === "percentage"
       ? `${formatMetric(Math.abs(change), "number")} percentage points`
-      : formatMetric(Math.abs(change), result.unit);
+      : formatMetric(Math.abs(change), result.unit, true);
   return `, ${change > 0 ? "up" : "down"} ${magnitude} from the comparison period`;
 }
 
@@ -75,8 +75,8 @@ export function BusinessSummary({
                     : "is on watch"}
                   .
                 </strong>{" "}
-                It was {formatMetric(review.value, review.unit)} against a
-                target of {formatMetric(review.target, review.unit)}.
+                {formatMetric(review.value, review.unit, true)} vs{" "}
+                {formatMetric(review.target, review.unit, true)} target.
                 {otherFlagged > 0 &&
                   ` ${otherFlagged} other ${otherFlagged === 1 ? "KPI is" : "KPIs are"} also flagged.`}
               </p>

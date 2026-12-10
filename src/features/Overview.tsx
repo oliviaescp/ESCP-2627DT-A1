@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { confirmFields, newDraft, withSampleData } from "../app/workflow";
 import { calculateKpi, formatMetric } from "../domain/calculations";
+import { dashboardReview } from "../domain/dashboardReview";
+import { getWarningReview } from "../domain/warningReviews";
 import type { Dashboard, SampleScenario } from "../domain/models";
 
 function SamplePreview() {
@@ -28,7 +30,11 @@ function SamplePreview() {
         <Badge>Sample data</Badge>
       </div>
       <h2>{draft.context.companyOrProject}</h2>
-      <p>{result.name}</p>
+      <p>
+        {result.name}
+        {latest &&
+          ` · ${month.format(new Date(latest.date))} ${latest.date.slice(0, 4)}`}
+      </p>
       <p className="sample-value">
         {formatMetric(latest?.value, result.unit, true)}
       </p>
@@ -74,6 +80,16 @@ export function Overview({
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
+  const sampleActions = (
+    <div className="actions sample-actions">
+      <button className="secondary" onClick={() => onSample("restaurant")}>
+        Restaurant sample <Icon name="arrow" size={16} />
+      </button>
+      <button className="secondary" onClick={() => onSample("consulting")}>
+        Consulting sample <Icon name="arrow" size={16} />
+      </button>
+    </div>
+  );
   if (!dashboards.length) {
     return (
       <>
@@ -81,38 +97,21 @@ export function Overview({
           <div className="welcome-copy">
             <h1>Welcome to dAIshi.</h1>
             <p>
-              Build a dashboard around the decision you need to make. Choose
-              your KPIs, connect your data, and trace every result to its
-              source.
+              Choose the KPIs behind your next decision and trace each result to
+              its source.
             </p>
             <button className="primary" onClick={onCreate}>
               {hasDraft ? "Resume dashboard setup" : "Create custom dashboard"}
               <Icon name="arrow" />
             </button>
+            <div className="hero-samples">
+              <p>Try a sample dashboard</p>
+              {sampleActions}
+            </div>
           </div>
           <SamplePreview />
         </section>
         {guide}
-        <section className="sample-start" aria-labelledby="sample-start-title">
-          <div>
-            <h2 id="sample-start-title">Explore a sample dashboard</h2>
-            <p>Explore preset KPIs and see how a completed dashboard works.</p>
-          </div>
-          <div className="actions">
-            <button
-              className="secondary"
-              onClick={() => onSample("restaurant")}
-            >
-              Restaurant sample <Icon name="arrow" />
-            </button>
-            <button
-              className="secondary"
-              onClick={() => onSample("consulting")}
-            >
-              Consulting sample <Icon name="arrow" />
-            </button>
-          </div>
-        </section>
       </>
     );
   }
@@ -136,42 +135,53 @@ export function Overview({
       </div>
       {guide}
       <div className="saved-grid">
-        {dashboards.map((dashboard) => (
-          <article className="panel saved-card" key={dashboard.id}>
-            <p className="eyebrow">{scenarioLabel(dashboard.context)}</p>
-            <h2>{dashboard.name}</h2>
-            <p>{dashboard.context.goal}</p>
-            <small>
-              {dashboard.sources.length
-                ? dashboard.sources.every((s) => s.isSample)
-                  ? "Sample data"
-                  : "Local workspace"
-                : "No sources"}{" "}
-              · {dashboard.warnings.length}{" "}
-              {dashboard.warnings.length === 1 ? "warning" : "warnings"}
-              <br />
-              {dashboard.dateRange.start} – {dashboard.dateRange.end}
-              <br />
-              Updated {new Date(dashboard.updatedAt).toLocaleString()}
-            </small>
-            <div className="actions">
-              <button
-                className="secondary"
-                onClick={() => onOpen(dashboard.id)}
-              >
-                Open dashboard <Icon name="arrow" />
-              </button>
-              <button
-                className="icon-button quiet-danger"
-                aria-label={`Delete ${dashboard.name}`}
-                onClick={() => onDelete(dashboard.id)}
-              >
-                <Icon name="trash" />
-              </button>
-            </div>
-          </article>
-        ))}
+        {dashboards.map((dashboard) => {
+          const { issue, warnings } = dashboardReview(dashboard);
+          const openAlerts =
+            Number(Boolean(issue)) +
+            warnings.filter(
+              (warning) => !getWarningReview(dashboard, warning)?.reviewedAt,
+            ).length;
+          return (
+            <article className="panel saved-card" key={dashboard.id}>
+              <p className="eyebrow">{scenarioLabel(dashboard.context)}</p>
+              <h2>{dashboard.name}</h2>
+              <p>{dashboard.context.goal}</p>
+              <small>
+                {dashboard.sources.length
+                  ? dashboard.sources.every((s) => s.isSample)
+                    ? "Sample data"
+                    : "Local workspace"
+                  : "No sources"}{" "}
+                · {openAlerts} {openAlerts === 1 ? "open alert" : "open alerts"}
+                <br />
+                {dashboard.dateRange.start} – {dashboard.dateRange.end}
+                <br />
+                Updated {new Date(dashboard.updatedAt).toLocaleString()}
+              </small>
+              <div className="actions">
+                <button
+                  className="secondary"
+                  onClick={() => onOpen(dashboard.id)}
+                >
+                  Open dashboard <Icon name="arrow" />
+                </button>
+                <button
+                  className="icon-button quiet-danger"
+                  aria-label={`Delete ${dashboard.name}`}
+                  onClick={() => onDelete(dashboard.id)}
+                >
+                  <Icon name="trash" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
+      <details className="saved-samples">
+        <summary>Try a sample dashboard</summary>
+        {sampleActions}
+      </details>
     </section>
   );
 }

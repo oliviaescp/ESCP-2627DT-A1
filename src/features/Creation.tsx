@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Papa from "papaparse";
 import { calculateAll, validRange } from "../domain/calculations";
 import { useNavigate, useParams } from "react-router-dom";
@@ -52,6 +52,7 @@ export function Creation() {
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState(false);
   const [search, setSearch] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [goalError, setGoalError] = useState(false);
   const [uploadNotice, setUploadNotice] = useState("");
   useEffect(() => {
@@ -358,7 +359,7 @@ export function Creation() {
           </li>
         ))}
       </ol>
-      {error && (
+      {error && index !== 2 && (
         <div role="alert" className="error">
           {error}
         </div>
@@ -513,14 +514,25 @@ export function Creation() {
             Find a KPI
             <input
               value={search}
+              ref={searchInput}
               onChange={(e) => setSearch(e.target.value)}
               type="search"
+              placeholder="e.g. revenue"
             />
           </label>
           {!options.length && (
-            <p className="notice">
-              No KPIs match that search. Try a metric name or category.
-            </p>
+            <div className="notice">
+              <p>No KPIs match “{search.trim()}”.</p>
+              <button
+                className="text-button"
+                onClick={() => {
+                  setSearch("");
+                  searchInput.current?.focus();
+                }}
+              >
+                Clear search
+              </button>
+            </div>
           )}
           {options.map((k) => {
             const selected = draft.definitions.find((d) => d.id === k.id);
@@ -677,6 +689,11 @@ export function Creation() {
           <div role="status" aria-atomic="true">
             {busy ? "Reading and validating files…" : uploadNotice}
           </div>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           {draft.sources.map((s) => (
             <div key={s.id} className="panel stack">
               <strong>{s.name}</strong>

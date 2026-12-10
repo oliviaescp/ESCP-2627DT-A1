@@ -112,7 +112,7 @@ test("restaurant sample: evidence, warnings, manual mapping, refresh, edit, reop
   ).toBeVisible();
   await expect(page.locator(".kpi-card").first()).toContainText("€132.6K");
   const summary = page.getByRole("region", { name: "AI summary" });
-  await expect(summary).toContainText("Monthly revenue was €132.6K, up €4,200");
+  await expect(summary).toContainText("Monthly revenue was €132.6K, up €4.2K");
   await expect(summary).toContainText("Food cost is on watch");
   await summary.getByRole("button", { name: "Review Food cost" }).click();
   await expect(page.getByRole("dialog", { name: "Food cost" })).toBeVisible();
@@ -206,6 +206,9 @@ test("consulting journey and source deletion invalidate dependent results", asyn
     .click();
   await expect(
     page.getByRole("heading", { name: "No sources yet" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Set up a dashboard" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page
@@ -729,8 +732,15 @@ for (const viewport of [
     if (mobile) {
       await expect(more).toBeVisible();
       await expect(exportReview).toHaveCount(0);
+      await more.focus();
+      await page.keyboard.press("Enter");
+      await expect(exportReview).toBeVisible();
+      await exportReview.focus();
+      await page.keyboard.press("Escape");
+      await expect(more).toBeFocused();
+      await expect(exportReview).toHaveCount(0);
       expect(
-        (await page.locator(".kpi-card").first().boundingBox())!.y,
+        (await page.locator(".kpi-card .kpi-value").first().boundingBox())!.y,
       ).toBeLessThan(viewport.height);
     } else {
       await expect(more).toBeHidden();
@@ -798,6 +808,9 @@ for (const viewport of [
       await expect(evidence).toContainText(month);
       await expect(evidence).toContainText("consulting_fictional_2026.csv");
       await expect(evidence).toContainText("→ date");
+      await expect(
+        evidence.getByRole("button", { name: "Review source", exact: true }),
+      ).toHaveCount(1);
       await page.keyboard.press("Escape");
       await expect(link).toBeFocused();
     }
@@ -878,6 +891,33 @@ test("sounds are opt-in and only play for preview and successful actions", async
     page.getByText("1 source added.", { exact: true }),
   ).toBeVisible();
   await expect(root).toHaveAttribute("data-tones", "2");
+});
+
+test("first-use actions and inline search recovery stay within the phone viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  for (const name of [
+    "Create custom dashboard",
+    "Restaurant sample",
+    "Consulting sample",
+  ]) {
+    const action = page.getByRole("button", { name, exact: true });
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Set up a dashboard" }).click();
+  await page.getByRole("button", { name: /^Restaurant\b/ }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Find a KPI" });
+  await search.fill("unknown metric");
+  await expect(page.getByText("No KPIs match “unknown metric”.")).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await checkOverflow(page);
 });
 
 test("storage quota errors remain visible and do not prevent in-memory work", async ({

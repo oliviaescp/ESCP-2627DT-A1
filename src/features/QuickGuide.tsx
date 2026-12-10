@@ -96,7 +96,11 @@ export function QuickGuide({
         <section className="quick-guide" aria-label="Quick guide">
           <div className="quick-guide-copy">
             <h2>Explore a dashboard hands-on</h2>
-            <p>Practice the workflow with a sample business.</p>
+            <p>
+              {started
+                ? `Paused at step ${progress.step + 1} of ${lessons.length}. Pick up where you left off.`
+                : "Practice with a sample business and see your choices update the dashboard."}
+            </p>
           </div>
           <div className="actions quick-guide-actions">
             <button
@@ -407,7 +411,7 @@ function GuideSession({
         filters, and warnings. This saves a copy with your choices.
       </p>
       <button
-        className="secondary"
+        className="primary"
         onClick={() => {
           onFinish();
           onOpenPractice?.({
@@ -454,7 +458,14 @@ function GuideSession({
                 Back
               </button>
             )}
-            <button className="primary" onClick={next}>
+            <button
+              className={
+                !standalone && step + 1 === lessons.length
+                  ? "secondary"
+                  : "primary"
+              }
+              onClick={next}
+            >
               {standalone
                 ? "Finish exercise"
                 : step + 1 === lessons.length

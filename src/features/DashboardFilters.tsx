@@ -442,6 +442,7 @@ export function DashboardFilters({
   onUpdate,
   open,
   onOpenChange,
+  changedKpis,
   onGuideHelp,
 }: {
   dashboard: Dashboard;
@@ -449,6 +450,7 @@ export function DashboardFilters({
   onUpdate: (dashboard: Dashboard) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  changedKpis?: number;
   onGuideHelp?: () => void;
 }) {
   const opener = useRef<HTMLButtonElement>(null);
@@ -470,7 +472,8 @@ export function DashboardFilters({
       (preset) =>
         samePeriod(dashboard.dateRange, preset.dateRange) &&
         samePeriod(dashboard.comparisonPeriod, preset.comparisonPeriod),
-    )?.label ?? "Custom dates";
+    )?.label ??
+    `${showPeriod(dashboard.dateRange)} vs ${showPeriod(dashboard.comparisonPeriod)}`;
   const results = dashboard.kpiResults.filter(
     (result) => result.value !== undefined,
   ).length;
@@ -511,22 +514,32 @@ export function DashboardFilters({
           <Icon name="filter" /> Dates and filters
         </button>
       </div>
-      <div className="view-summary">
+      <div
+        className={
+          results === dashboard.kpiResults.length &&
+          !selected.length &&
+          !resetDates &&
+          !changedKpis
+            ? "view-summary view-summary--all-available"
+            : "view-summary"
+        }
+      >
         <p className="view-count">
           {results} of {dashboard.kpiResults.length} KPIs available
           {selected.length
             ? ` · ${selected.length} ${selected.length === 1 ? "field" : "fields"} filtered`
             : ""}
+          {!!changedKpis && ` · ${changedKpis} updated`}
         </p>
         {(selected.length > 0 || resetDates) && (
           <div className="actions" aria-label="Active filters">
             {resetDates && (
               <button
                 className="filter-chip"
-                aria-label={`Remove date filter: ${dateChipLabel}`}
+                aria-label={`Reset reporting and comparison dates: ${dateChipLabel}`}
                 onClick={() => changeView(defaultDates)}
               >
-                {dateChipLabel} <Icon name="close" size={14} />
+                <span>{dateChipLabel}</span> <Icon name="close" size={14} />
               </button>
             )}
             <Chips
