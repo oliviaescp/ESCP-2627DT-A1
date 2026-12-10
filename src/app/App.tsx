@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
   NavLink,
   Navigate,
@@ -61,6 +61,9 @@ export default function App() {
     path: string;
   } | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  useLayoutEffect(() => {
+    if (!location.pathname.startsWith("/onboarding/")) window.scrollTo(0, 0);
+  }, [location.pathname]);
   useEffect(() => {
     if (!confirmation) return;
     const timer = window.setTimeout(() => setConfirmation(null), 4200);

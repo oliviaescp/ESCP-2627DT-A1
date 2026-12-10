@@ -720,6 +720,7 @@ for (const viewport of [
     await page
       .getByRole("button", { name: "Consulting sample", exact: true })
       .click();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     const more = page.locator(".dashboard-mobile-actions summary");
     const exportReview = page.getByRole("button", {
       name: "Export review",
