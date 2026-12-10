@@ -12,6 +12,9 @@ import type {
 } from "../domain/models";
 import { formatMetric } from "../domain/calculations";
 import { Sheet } from "../components/Sheet";
+import { DashboardProcessingDialog } from "../components/DashboardProcessing";
+import { useDashboardTask } from "../app/useDashboardTask";
+import { buildDashboard } from "../app/workflow";
 import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
 import { BusinessSummary } from "./BusinessSummary";
@@ -413,6 +416,7 @@ function PeriodEvidence({
 
 export function DashboardView({
   dashboard,
+  freshnessDays = 45,
   onEdit,
   onRecover,
   onUpdate,
@@ -422,6 +426,7 @@ export function DashboardView({
   onGuideHelp,
 }: {
   dashboard: Dashboard;
+  freshnessDays?: number;
   onEdit?: () => void;
   onRecover?: (kind: "source" | "mapping") => void;
   onUpdate: (d: Dashboard) => void;
@@ -434,6 +439,11 @@ export function DashboardView({
     [warning, setWarning] = useState<Warning | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const {
+    phase: analysisPhase,
+    start: startAnalysis,
+    cancel: cancelAnalysis,
+  } = useDashboardTask("analyze");
   const [periodEvidence, setPeriodEvidence] = useState<{
     result: KpiResult;
     period: EvidencePeriod;
@@ -478,11 +488,17 @@ export function DashboardView({
         )
       : null;
   const applyView = (next: Dashboard) => {
-    setViewChange({
-      before: dashboard.kpiResults,
-      id: (viewChange?.id ?? 0) + 1,
-    });
-    onUpdate(next);
+    startAnalysis(
+      () => buildDashboard(next, next.name, next, freshnessDays),
+      (built) => {
+        setViewChange({
+          before: dashboard.kpiResults,
+          id: (viewChange?.id ?? 0) + 1,
+        });
+        onUpdate(built);
+        setFilterOpen(false);
+      },
+    );
   };
   const actions = (
     <>
@@ -819,6 +835,14 @@ export function DashboardView({
         <ReviewExport
           dashboard={dashboard}
           onClose={() => setExportOpen(false)}
+        />
+      )}
+      {analysisPhase !== null && (
+        <DashboardProcessingDialog
+          title="Analyzing dashboard"
+          kind="analyze"
+          phase={analysisPhase}
+          onCancel={cancelAnalysis}
         />
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import {
@@ -465,6 +465,16 @@ export function DashboardFilters({
   onGuideHelp?: () => void;
 }) {
   const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    const focus = requestAnimationFrame(() =>
+      opener.current?.focus({ preventScroll: true }),
+    );
+    return () => cancelAnimationFrame(focus);
+  }, [open]);
   const options = useMemo(
     () => filterOptions(dashboard.sources, dashboard.mappings),
     [dashboard.sources, dashboard.mappings],
@@ -576,10 +586,7 @@ export function DashboardFilters({
           presets={presets}
           months={months}
           options={options}
-          onApply={(view) => {
-            changeView(view);
-            onOpenChange(false);
-          }}
+          onApply={changeView}
           onClose={() => onOpenChange(false)}
           onGuideHelp={onGuideHelp}
         />

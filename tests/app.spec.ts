@@ -396,6 +396,116 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   await expect(reopenGuide).toBeVisible();
 });
 
+test("dashboard progress can be canceled without saving or losing filter selections", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const sample = page.getByRole("button", {
+    name: "Consulting sample",
+    exact: true,
+  });
+  await expect(sample).toBeVisible();
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+
+  const generation = page.getByRole("dialog", {
+    name: "Generating sample dashboard",
+  });
+  const generationStatus = generation.getByRole("status");
+  await sample.click();
+  await expect(generationStatus).toContainText("Preparing dashboard");
+  await page.clock.runFor(350);
+  await expect(generationStatus).toContainText("Analyzing data");
+  await generation.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.clock.runFor(1300);
+  await expect(generation).toHaveCount(0);
+  await expect(sample).toBeFocused();
+  await expect(page).not.toHaveURL(/dashboards\//);
+
+  await sample.click();
+  await page.clock.runFor(800);
+  await expect(generationStatus).toContainText("Opening dashboard");
+  await page.clock.runFor(500);
+  await expect(
+    page.getByRole("heading", { name: "Northstar Consulting", level: 1 }),
+  ).toBeVisible();
+
+  const revenue = page
+    .locator(".kpi-card")
+    .filter({ hasText: "Project revenue" });
+  const filters = page.getByRole("button", {
+    name: "Dates and filters",
+    exact: true,
+  });
+  await filters.click();
+  const atlas = page.getByRole("checkbox", { name: "Atlas", exact: true });
+  const apply = page.getByRole("button", {
+    name: "Apply to dashboard",
+    exact: true,
+  });
+  const analysis = page.getByRole("dialog", { name: "Analyzing dashboard" });
+  await atlas.check();
+  await apply.click();
+  await page.clock.runFor(250);
+  await expect(analysis.getByRole("status")).toContainText(
+    "Recalculating KPIs",
+  );
+  await expect(revenue).toContainText("€109K");
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(1000);
+  await expect(analysis).toHaveCount(0);
+  await expect(atlas).toBeChecked();
+  await expect(apply).toBeFocused();
+
+  await apply.click();
+  await page.clock.runFor(1000);
+  await expect(analysis).toHaveCount(0);
+  await expect(revenue).toContainText("€49K");
+  await page.clock.runFor(50);
+  await expect(filters).toBeFocused();
+});
+
+test("building a custom dashboard can return to confirmed mapping", async ({
+  page,
+}) => {
+  await start(page);
+  await page
+    .getByRole("button", { name: "Load restaurant sample data" })
+    .click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const confirm = page.getByRole("button", {
+    name: "Confirm all selected fields",
+  });
+  await confirm.click();
+
+  const generate = page.getByRole("button", {
+    name: "Generate dashboard",
+    exact: true,
+  });
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  await generate.click();
+  const building = page.getByRole("dialog", {
+    name: "Building your dashboard",
+  });
+  await expect(building.getByRole("status")).toContainText(
+    "Preparing dashboard",
+  );
+  await building.getByRole("button", { name: "Back to mapping" }).click();
+  await page.clock.runFor(1300);
+  await expect(building).toHaveCount(0);
+  await expect(generate).toBeEnabled();
+
+  await generate.click();
+  await page.clock.runFor(1300);
+  await expect(
+    page.getByRole("heading", { name: "Northstar Kitchen", level: 1 }),
+  ).toBeVisible();
+});
+
 test("local CSV and XLSX uploads calculate real values and reject invalid files", async ({
   page,
 }) => {

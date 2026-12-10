@@ -40,9 +40,8 @@ function DashboardExample({
   const source = view.sources.find(({ id }) => id === sourceId);
 
   function update(next: typeof view) {
-    const result = buildDashboard(next, next.name, next);
-    setView(result);
-    onUpdate(result);
+    setView(next);
+    onUpdate(next);
   }
 
   const warnings = generateWarnings(

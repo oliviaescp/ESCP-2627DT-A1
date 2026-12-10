@@ -29,6 +29,8 @@ import {
 import { downloadFile } from "../infrastructure/download";
 import { formatPeriod, samePeriod } from "../domain/dashboardReview";
 import { Sheet } from "../components/Sheet";
+import { DashboardProcessing } from "../components/DashboardProcessing";
+import { useDashboardTask } from "../app/useDashboardTask";
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import {
@@ -62,6 +64,11 @@ export default function Creation() {
   const { step = "context" } = useParams();
   const index = Math.max(0, steps.indexOf(step));
   const draft = state.draft;
+  const {
+    phase: generationPhase,
+    start: startGeneration,
+    cancel: cancelGeneration,
+  } = useDashboardTask("generate");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState(false);
@@ -94,36 +101,29 @@ export default function Creation() {
       );
       return;
     }
-    const finish = requestAnimationFrame(() => {
-      try {
+    startGeneration(
+      () => {
         const existing = state.dashboards.find(
           (d) => d.id === state.editingDashboardId,
         );
-        const d = buildDashboard(
-          draft,
-          undefined,
-          existing,
-          state.freshnessDays,
-        );
-        patch({
-          dashboards: [...state.dashboards.filter((x) => x.id !== d.id), d],
+        return buildDashboard(draft, undefined, existing, state.freshnessDays);
+      },
+      (d) => {
+        patch((latest) => ({
+          dashboards: [...latest.dashboards.filter((x) => x.id !== d.id), d],
           activeDashboardId: d.id,
-          draft: state.pausedSetup?.draft ?? null,
-          draftStep: state.pausedSetup?.draftStep ?? 0,
-          editingDashboardId: state.pausedSetup?.editingDashboardId ?? null,
+          draft: latest.pausedSetup?.draft ?? null,
+          draftStep: latest.pausedSetup?.draftStep ?? 0,
+          editingDashboardId: latest.pausedSetup?.editingDashboardId ?? null,
           pausedSetup: null,
-        });
+        }));
         navigate(`/dashboards/${d.id}`, { replace: true });
-      } catch {
-        setError(
-          "Generation was interrupted. Your confirmed draft is safe. Return to mapping and retry.",
-        );
-      }
-    });
-    return () => cancelAnimationFrame(finish);
-    // Snapshot the confirmed draft only when the generation route mounts.
+      },
+    );
+    return cancelGeneration;
+    // Take a snapshot of the confirmed draft when the user enters generation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index]);
+  }, [index, startGeneration, cancelGeneration]);
   if (!draft) return null;
   const update = (part: Partial<Draft>) =>
     patch({ draft: { ...draft, ...part } });
@@ -136,6 +136,10 @@ export default function Creation() {
   const go = (n: number) => {
     patch({ draftStep: n });
     navigate(`/onboarding/${steps[n]}`);
+  };
+  const returnToMapping = () => {
+    cancelGeneration();
+    go(3);
   };
   const setScenario = (scenario: Scenario) => {
     if (scenario === draft.context.scenario) return;
@@ -405,8 +409,10 @@ export default function Creation() {
           state.editingDashboardId ? "Edit dashboard" : "Create dashboard"
         }
         onClose={() => {
-          if (!busy) close();
+          if (index === 4) returnToMapping();
+          else if (!busy) close();
         }}
+        className={index === 4 ? "dashboard-processing-sheet" : undefined}
         footer={
           <div className="actions">
             {index < 4 && (
@@ -418,7 +424,7 @@ export default function Creation() {
                 Discard {state.editingDashboardId ? "changes" : "draft"}
               </button>
             )}
-            {index > 0 && !(index === 4 && error) && (
+            {index > 0 && index < 4 && (
               <button
                 className="secondary"
                 disabled={busy}
@@ -441,25 +447,27 @@ export default function Creation() {
                 <Icon name="arrow" />
               </button>
             )}
-            {index === 4 && error && (
-              <button className="primary" onClick={() => go(3)}>
-                Return to mapping
+            {index === 4 && (
+              <button className="secondary" onClick={returnToMapping}>
+                Back to mapping
               </button>
             )}
           </div>
         }
       >
-        <ol className="stepper" aria-label="Creation progress">
-          {stepLabels.map((label, i) => (
-            <li
-              key={label}
-              aria-current={i === index ? "step" : undefined}
-              className={i <= index ? "active" : ""}
-            >
-              {label}
-            </li>
-          ))}
-        </ol>
+        {index < 4 && (
+          <ol className="stepper" aria-label="Creation progress">
+            {stepLabels.map((label, i) => (
+              <li
+                key={label}
+                aria-current={i === index ? "step" : undefined}
+                className={i <= index ? "active" : ""}
+              >
+                {label}
+              </li>
+            ))}
+          </ol>
+        )}
         {error && index !== 2 && (
           <div role="alert" className="error">
             {error}
@@ -813,8 +821,18 @@ export default function Creation() {
                 }}
               />
             </label>
-            <div role="status" aria-atomic="true">
-              {busy ? "Reading and validating files…" : uploadNotice}
+            <div
+              role="status"
+              aria-atomic="true"
+              className={busy ? "upload-progress" : undefined}
+            >
+              {busy ? (
+                <>
+                  <Icon name="file" size={18} /> Reading and validating files…
+                </>
+              ) : (
+                uploadNotice
+              )}
             </div>
             {error && (
               <p className="error" role="alert">
@@ -1111,13 +1129,7 @@ export default function Creation() {
           </div>
         )}
         {index === 4 && !error && (
-          <div className="stack generation" role="status">
-            <Icon name="trend" size={32} />
-            <p>
-              Calculating KPIs from your confirmed fields and checking the
-              reporting periods.
-            </p>
-          </div>
+          <DashboardProcessing kind="generate" phase={generationPhase ?? 0} />
         )}
       </Sheet>
       {disposition && (

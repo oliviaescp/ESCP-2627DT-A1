@@ -904,14 +904,99 @@ summary {
     500 1.65rem Georgia,
     serif;
 }
-.generation {
-  padding-block: 20px;
+.dashboard-processing-sheet .sheet-content {
+  padding-block: clamp(18px, 5vw, 28px);
 }
-.generation p {
+.dashboard-processing {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+.processing-mark {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.processing-status h3 {
+  margin: 0 0 4px;
+  font-size: clamp(1.13rem, 3vw, 1.4rem);
+}
+.processing-status p {
+  margin: 0;
   color: var(--muted);
 }
-.generation .complete {
+.processing-steps {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--neutral);
+}
+.processing-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.processing-step-mark {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+}
+.processing-steps [aria-current="step"] {
+  color: var(--accent);
+  background: var(--surface);
+  font-weight: 680;
+}
+.processing-steps [aria-current="step"] .processing-step-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.processing-complete .processing-step-mark {
   color: var(--green);
+  background: var(--green-soft);
+}
+.upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .processing-mark .icon path {
+    stroke-dasharray: 30;
+    animation: processing-draw 1050ms ease-out both;
+  }
+}
+@keyframes processing-draw {
+  from {
+    stroke-dashoffset: 30;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 .freshness-control {
   display: flex;

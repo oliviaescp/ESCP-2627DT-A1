@@ -69,7 +69,7 @@ const initialProgress: GuideProgress = {
 export function QuickGuide({
   onOpenPractice,
 }: {
-  onOpenPractice: (dashboard: Dashboard) => void;
+  onOpenPractice: (dashboard: Dashboard, finishGuide: () => void) => void;
 }) {
   const { state, patch } = useWorkspace();
   const progress = state.guideProgress ?? initialProgress;
@@ -172,7 +172,7 @@ function GuideSession({
   onStep?: (step: number) => void;
   onPause: () => void;
   onFinish: () => void;
-  onOpenPractice?: (dashboard: Dashboard) => void;
+  onOpenPractice?: (dashboard: Dashboard, finishGuide: () => void) => void;
 }) {
   const { state } = useWorkspace();
   const [error, setError] = useState("");
@@ -476,11 +476,13 @@ function GuideSession({
               <button
                 className="primary"
                 onClick={() => {
-                  onFinish();
-                  onOpenPractice?.({
-                    ...dashboard,
-                    name: `${dashboard.name} (practice)`,
-                  });
+                  onOpenPractice?.(
+                    {
+                      ...dashboard,
+                      name: `${dashboard.name} (practice)`,
+                    },
+                    onFinish,
+                  );
                 }}
               >
                 Open practice dashboard <Icon name="arrow" />

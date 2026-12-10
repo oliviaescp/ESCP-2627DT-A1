@@ -44,6 +44,8 @@ import {
 } from "../features/Management";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
+import { DashboardProcessingDialog } from "../components/DashboardProcessing";
+import { useDashboardTask } from "./useDashboardTask";
 import { openAlertCount } from "../domain/dashboardReview";
 import { playInterfaceSound } from "../infrastructure/interfaceSound";
 
@@ -53,6 +55,14 @@ export default function App() {
     useWorkspace();
   const navigate = useNavigate();
   const location = useLocation();
+  const {
+    phase: openingPhase,
+    start: startOpening,
+    cancel: cancelOpening,
+  } = useDashboardTask("generate");
+  const [openingTitle, setOpeningTitle] = useState(
+    "Generating sample dashboard",
+  );
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [alertToDelete, setAlertToDelete] = useState<{
@@ -84,6 +94,9 @@ export default function App() {
   useEffect(() => {
     setGuideHelp((help) => (help?.path === location.pathname ? help : null));
   }, [location.pathname]);
+  useEffect(() => {
+    if (location.pathname !== "/") cancelOpening();
+  }, [location.pathname, cancelOpening]);
   useEffect(() => {
     const changed = () => setOnline(navigator.onLine);
     window.addEventListener("online", changed);
@@ -127,21 +140,38 @@ export default function App() {
     );
   };
   const saveAndOpen = (dashboard: Dashboard) => {
-    patch({
-      dashboards: [...state.dashboards, dashboard],
+    patch(({ dashboards }) => ({
+      dashboards: [...dashboards, dashboard],
       activeDashboardId: dashboard.id,
-    });
+    }));
     navigate(`/dashboards/${dashboard.id}`);
   };
   const openSample = (scenario: SampleScenario) => {
-    const sample = withSampleData(newDraft(scenario));
-    saveAndOpen(
-      buildDashboard(
+    setOpeningTitle("Generating sample dashboard");
+    startOpening(() => {
+      const sample = withSampleData(newDraft(scenario));
+      return buildDashboard(
         { ...sample, mappings: confirmFields(sample.mappings) },
         undefined,
         undefined,
         state.freshnessDays,
-      ),
+      );
+    }, saveAndOpen);
+  };
+  const openPractice = (dashboard: Dashboard, finishGuide: () => void) => {
+    setOpeningTitle("Generating practice dashboard");
+    startOpening(
+      () =>
+        buildDashboard(
+          dashboard,
+          dashboard.name,
+          dashboard,
+          state.freshnessDays,
+        ),
+      (saved) => {
+        finishGuide();
+        saveAndOpen(saved);
+      },
     );
   };
   const writeReview = (
@@ -230,18 +260,12 @@ export default function App() {
       undo: { dashboardId: target.id, key, prior },
     });
   };
-  const update = (d: Dashboard) => {
-    try {
-      const built = buildDashboard(d, d.name, d, state.freshnessDays);
-      patch({
-        dashboards: state.dashboards.map((x) => (x.id === d.id ? built : x)),
-      });
-    } catch {
-      setNotice(
-        "Could not update this view. Check periods and mappings. Your saved dashboard is unchanged.",
-      );
-    }
-  };
+  const update = (dashboard: Dashboard) =>
+    patch(({ dashboards }) => ({
+      dashboards: dashboards.map((saved) =>
+        saved.id === dashboard.id ? dashboard : saved,
+      ),
+    }));
   const edit = (
     d: Dashboard,
     step: "context" | "upload" | "mapping" = "context",
@@ -433,7 +457,7 @@ export default function App() {
             path="/"
             element={
               <Overview
-                guide={<QuickGuide onOpenPractice={saveAndOpen} />}
+                guide={<QuickGuide onOpenPractice={openPractice} />}
                 dashboards={state.dashboards}
                 activeId={state.activeDashboardId}
                 hasDraft={!!state.draft}
@@ -586,6 +610,14 @@ export default function App() {
           onClose={() => setSourceId(null)}
         />
       )}
+      {openingPhase !== null && (
+        <DashboardProcessingDialog
+          title={openingTitle}
+          kind="generate"
+          phase={openingPhase}
+          onCancel={cancelOpening}
+        />
+      )}
       {alertToDelete && (
         <Sheet
           title="Delete this alert?"
@@ -675,6 +707,7 @@ function DashboardRoute({
       onEdit={() => onEdit(d)}
       onRecover={(kind) => onEdit(d, kind === "source" ? "upload" : "mapping")}
       onUpdate={onUpdate}
+      freshnessDays={state.freshnessDays}
       onReviewSource={onReviewSource}
       onSaveReview={(warning, review) => onSaveReview(d, warning, review)}
       onManageAlert={(warning, action) => onManageAlert(d, warning, action)}
