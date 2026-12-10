@@ -138,6 +138,23 @@ export function withMappedSourceDates(draft: Draft): Draft {
     : draft;
 }
 
+export function refreshDashboardWarnings(
+  dashboard: Dashboard,
+  freshnessDays: number,
+  now: string = new Date().toISOString(),
+): Dashboard {
+  return {
+    ...dashboard,
+    warnings: generateWarnings(
+      dashboard.kpiResults,
+      dashboard.sources,
+      dashboard.definitions,
+      now,
+      freshnessDays,
+    ),
+  };
+}
+
 export function removeSource(d: Draft, id: string): Draft {
   const sources = d.sources.filter((source) => source.id !== id);
   if (sources.length === d.sources.length) return d;

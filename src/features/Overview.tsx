@@ -1,10 +1,10 @@
 import { Badge } from "../components/Badge";
 import { scenarioLabel } from "../domain/businessTemplates";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { confirmFields, newDraft, withSampleData } from "../app/workflow";
 import { calculateKpi, formatMetric } from "../domain/calculations";
-import { dashboardReview } from "../domain/dashboardReview";
+import { dashboardReview, formatPeriod } from "../domain/dashboardReview";
 import { getWarningReview } from "../domain/warningReviews";
 import type { Dashboard, SampleScenario } from "../domain/models";
 
@@ -65,6 +65,7 @@ function SamplePreview() {
 
 export function Overview({
   dashboards,
+  activeId,
   guide,
   hasDraft,
   onCreate,
@@ -73,6 +74,7 @@ export function Overview({
   onDelete,
 }: {
   dashboards: Dashboard[];
+  activeId: string | null;
   guide: ReactNode;
   hasDraft: boolean;
   onCreate: () => void;
@@ -80,6 +82,9 @@ export function Overview({
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"recent" | "name">("recent");
+  const search = useRef<HTMLInputElement>(null);
   const sampleActions = (
     <div className="actions sample-actions">
       <button className="secondary" onClick={() => onSample("restaurant")}>
@@ -116,6 +121,22 @@ export function Overview({
     );
   }
 
+  const match = query.trim().toLocaleLowerCase();
+  const visible = dashboards
+    .filter((dashboard) =>
+      [
+        dashboard.name,
+        dashboard.context.goal,
+        scenarioLabel(dashboard.context),
+      ].some((value) => value.toLocaleLowerCase().includes(match)),
+    )
+    .sort((a, b) =>
+      sort === "name"
+        ? a.name.localeCompare(b.name)
+        : Number(b.id === activeId) - Number(a.id === activeId) ||
+          b.updatedAt.localeCompare(a.updatedAt),
+    );
+  const showSearch = dashboards.length > 2 || !!match;
   return (
     <section aria-labelledby="saved-title">
       <div className="page-heading dashboard-heading">
@@ -134,8 +155,52 @@ export function Overview({
         </button>
       </div>
       {guide}
+      {showSearch && (
+        <div className="panel saved-controls">
+          <label className="field">
+            Find a dashboard
+            <input
+              ref={search}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            Sort dashboards
+            <select
+              value={sort}
+              onChange={(event) =>
+                setSort(event.target.value === "name" ? "name" : "recent")
+              }
+            >
+              <option value="recent">Recent first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </label>
+          <p className="sr-only" role="status">
+            {visible.length} {visible.length === 1 ? "dashboard" : "dashboards"}{" "}
+            found.
+          </p>
+        </div>
+      )}
+      {!visible.length && (
+        <div className="panel">
+          <h2>No matching dashboards</h2>
+          <p>Search by dashboard name, business type, or decision.</p>
+          <button
+            className="secondary"
+            onClick={() => {
+              setQuery("");
+              search.current?.focus();
+            }}
+          >
+            Clear search
+          </button>
+        </div>
+      )}
       <div className="saved-grid">
-        {dashboards.map((dashboard) => {
+        {visible.map((dashboard) => {
           const { issue, warnings } = dashboardReview(dashboard);
           const openAlerts =
             Number(Boolean(issue)) +
@@ -145,7 +210,7 @@ export function Overview({
           return (
             <article className="panel saved-card" key={dashboard.id}>
               <p className="eyebrow">{scenarioLabel(dashboard.context)}</p>
-              <h2>{dashboard.name}</h2>
+              <h2 id={`saved-${dashboard.id}`}>{dashboard.name}</h2>
               <p>{dashboard.context.goal}</p>
               <small>
                 {dashboard.sources.length
@@ -155,13 +220,14 @@ export function Overview({
                   : "No sources"}{" "}
                 · {openAlerts} {openAlerts === 1 ? "open alert" : "open alerts"}
                 <br />
-                {dashboard.dateRange.start} – {dashboard.dateRange.end}
+                {formatPeriod(dashboard.dateRange)}
                 <br />
                 Updated {new Date(dashboard.updatedAt).toLocaleString()}
               </small>
               <div className="actions">
                 <button
                   className="secondary"
+                  aria-describedby={`saved-${dashboard.id}`}
                   onClick={() => onOpen(dashboard.id)}
                 >
                   Open dashboard <Icon name="arrow" />

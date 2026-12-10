@@ -19,6 +19,7 @@ import { formatPeriod } from "../domain/dashboardReview";
 import { getMonthRanges } from "../domain/sampleScenarios";
 import { Icon } from "../components/Icon";
 import { PeriodComparison, type EvidencePeriod } from "./PeriodComparison";
+import { monthlyGrowth, monthlyTrendRows } from "../domain/trendHistory";
 
 export default function TrendChart({
   dashboard,
@@ -57,8 +58,16 @@ export default function TrendChart({
             .at(-1)!,
         }
       : dashboard.dateRange;
+    const isGrowth = selected.formulaKey === "growth";
     const result = calculateKpi(
-      selected,
+      isGrowth
+        ? {
+            ...selected,
+            formulaKey: "sum",
+            unit: "currency",
+            target: undefined,
+          }
+        : selected,
       dashboard.sources,
       dashboard.mappings,
       range,
@@ -82,26 +91,22 @@ export default function TrendChart({
             dashboard.filters,
           )
         : undefined;
-    const dates = [
-      ...new Set([
-        ...result.series.map((p) => p.date),
-        ...(cost?.series.map((p) => p.date) ?? []),
-      ]),
-    ].sort();
+    const series = isGrowth ? monthlyGrowth(result.series) : result.series;
     return {
       selected,
       result,
       range,
-      data: dates.map((date) => ({
-        date,
-        value: result.series.find((p) => p.date === date)?.value,
-        cost: cost?.series.find((p) => p.date === date)?.value,
-      })),
+      isGrowth,
+      data: monthlyTrendRows(
+        series,
+        cost?.series,
+        isGrowth ? result.series : undefined,
+      ),
       hasCost: !!cost?.series.length,
     };
   }, [dashboard, metricId]);
   if (!info) return null;
-  const { data, selected, result, range, hasCost } = info;
+  const { data, selected, result, range, hasCost, isGrowth } = info;
   const monthlyTarget =
     selected.period === "month" ? selected.target : undefined;
   const scopedResult = dashboard.kpiResults.find(
@@ -153,6 +158,7 @@ export default function TrendChart({
       {monthlyTarget !== undefined && (
         <ReferenceLine
           y={monthlyTarget}
+          ifOverflow="extendDomain"
           stroke="var(--green)"
           strokeDasharray="3 3"
         />
@@ -234,7 +240,7 @@ export default function TrendChart({
           </span>
         </p>
       )}
-      {data.length > 0 ? (
+      {data.some((row) => row.value !== undefined || row.cost !== undefined) ? (
         <div
           style={{ width: "100%", height: 220, minWidth: 0, overflow: "clip" }}
           aria-label={`${selected.name} monthly trend. Supporting values follow.`}
@@ -314,14 +320,17 @@ export default function TrendChart({
         </div>
       ) : (
         <p className="notice">
-          No confirmed data is available for this trend. Review source mappings
-          before interpreting the dashboard.
+          {isGrowth && result.series.length
+            ? "Revenue growth needs revenue in two consecutive months."
+            : "No data is available for this trend. Check the source mappings or remove filters to see more records."}
         </p>
       )}
       <p>
-        {comparing
-          ? "Highlighted months overlap the selected periods. The comparison uses the exact date ranges above."
-          : "Chart shows the available source history. Targets apply to their configured period length."}
+        {isGrowth
+          ? "The chart compares each month with the preceding month. The KPI card uses your selected date ranges."
+          : comparing
+            ? "Highlighted months overlap the selected periods. The comparison uses the exact date ranges above."
+            : "Chart shows the available source history. Targets apply to their configured period length."}
       </p>
       <details>
         <summary>Trend values and data notes</summary>
@@ -330,7 +339,10 @@ export default function TrendChart({
             <div className="notice" key={row.date}>
               <strong>{row.date}</strong>
               <p>
-                {selected.name}: {formatMetric(row.value, selected.unit)}
+                {selected.name}:{" "}
+                {row.value === undefined
+                  ? "No value for this month"
+                  : formatMetric(row.value, selected.unit)}
               </p>
               {hasCost && (
                 <p>Food cost: {formatMetric(row.cost, "currency")}</p>

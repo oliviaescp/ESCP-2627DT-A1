@@ -16,6 +16,7 @@ import {
   scenarioLabel,
 } from "./businessTemplates";
 import { suggestMappings } from "./mappingRules";
+import { monthlyGrowth, monthlyTrendRows } from "./trendHistory";
 import {
   createSampleSources,
   getDefaultRanges,
@@ -50,6 +51,25 @@ function result(id: string, scenario: SampleScenario = "restaurant") {
   );
 }
 describe("deterministic fixed formulas", () => {
+  it("derives historical growth only for consecutive months and leaves visible gaps", () => {
+    const revenue = [
+      { date: "2026-01-01", value: 100 },
+      { date: "2026-03-01", value: 100 },
+      { date: "2026-04-01", value: 110 },
+    ];
+    const growth = monthlyGrowth(revenue);
+    expect(growth).toHaveLength(1);
+    expect(growth[0].date).toBe("2026-04-01");
+    expect(growth[0].value).toBeCloseTo(10);
+    expect(
+      monthlyTrendRows(revenue).map(({ date, value }) => [date, value]),
+    ).toEqual([
+      ["2026-01-01", 100],
+      ["2026-02-01", undefined],
+      ["2026-03-01", 100],
+      ["2026-04-01", 110],
+    ]);
+  });
   it.each([
     ["restaurant", "revenue", 120000, 132600],
     ["consulting", "consulting-revenue", 86000, 109000],

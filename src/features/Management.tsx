@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   Dashboard,
   DataSource,
@@ -13,14 +13,28 @@ import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
 import { WarningDetails } from "./DashboardView";
 import { WorkspaceBackup } from "./WorkspaceBackup";
+import { sourceFreshness } from "../domain/sourceDates";
+
+const freshnessLabel = {
+  current: "Current",
+  outdated: "Outdated",
+  unknown: "No confirmed coverage",
+};
 
 export function SourceDetails({
   source,
   onClose,
+  freshnessDays = 45,
 }: {
   source: DataSource;
   onClose: () => void;
+  freshnessDays?: number;
 }) {
+  const freshness = sourceFreshness(
+    source.period?.end,
+    new Date().toISOString().slice(0, 10),
+    freshnessDays,
+  );
   return (
     <Sheet
       title={source.name}
@@ -70,7 +84,10 @@ export function SourceDetails({
           )}
           <div>
             <dt>Freshness</dt>
-            <dd>{source.freshness}</dd>
+            <dd>
+              {freshnessLabel[freshness]}
+              {freshness !== "unknown" && ` · ${freshnessDays}-day threshold`}
+            </dd>
           </div>
         </dl>
         {source.warnings.length > 0 && (
@@ -128,11 +145,13 @@ export function SourcesView({
   onCreate,
   onDelete,
   onReplace,
+  freshnessDays,
 }: {
   sources: DataSource[];
   onCreate: () => void;
   onDelete: (id: string) => void;
   onReplace: (id: string, file: File) => Promise<void>;
+  freshnessDays: number;
 }) {
   const [selected, setSelected] = useState<DataSource | null>(null),
     [deleting, setDeleting] = useState<DataSource | null>(null),
@@ -250,6 +269,7 @@ export function SourcesView({
       {selected && (
         <SourceDetails
           source={sources.find((s) => s.id === selected.id) ?? selected}
+          freshnessDays={freshnessDays}
           onClose={() => setSelected(null)}
         />
       )}{" "}
@@ -425,6 +445,8 @@ export function SettingsView({
   onInterfaceSounds,
   onClear,
   storageMessage,
+  freshnessDays,
+  onFreshnessChange,
 }: {
   theme: "light" | "dark" | "system";
   onTheme: (value: "light" | "dark" | "system") => void;
@@ -432,8 +454,14 @@ export function SettingsView({
   onInterfaceSounds: (enabled: boolean) => void;
   onClear: () => void;
   storageMessage?: string;
+  freshnessDays: number;
+  onFreshnessChange: (days: number) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [threshold, setThreshold] = useState(String(freshnessDays));
+  const [thresholdError, setThresholdError] = useState(false);
+  const [thresholdStatus, setThresholdStatus] = useState("");
+  useEffect(() => setThreshold(String(freshnessDays)), [freshnessDays]);
   return (
     <div className="stack">
       <header className="page-heading">
@@ -455,6 +483,59 @@ export function SettingsView({
           </select>
         </label>
       </section>
+      <form
+        className="panel stack"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          const days = Number(threshold);
+          if (!Number.isInteger(days) || days < 1 || days > 3650) {
+            setThresholdError(true);
+            return;
+          }
+          onFreshnessChange(days);
+          setThresholdStatus(
+            `Source alerts updated using a ${days}-day threshold.`,
+          );
+        }}
+      >
+        <h2>Data freshness</h2>
+        <p>Alert when a source’s latest record is older than this threshold.</p>
+        <div className="freshness-control">
+          <label className="field">
+            Outdated-source threshold (days)
+            <input
+              type="number"
+              min="1"
+              max="3650"
+              required
+              value={threshold}
+              aria-invalid={thresholdError || undefined}
+              aria-describedby={thresholdError ? "freshness-error" : undefined}
+              onChange={(event) => {
+                setThreshold(event.target.value);
+                setThresholdError(false);
+                setThresholdStatus("");
+              }}
+            />
+          </label>
+          <button
+            className="secondary"
+            type="submit"
+            disabled={threshold === String(freshnessDays)}
+          >
+            Apply threshold
+          </button>
+        </div>
+        {thresholdError && (
+          <p className="error" role="alert" id="freshness-error">
+            Enter a whole number from 1 to 3,650 days.
+          </p>
+        )}
+        <p role="status" className={thresholdStatus ? "notice" : "sr-only"}>
+          {thresholdStatus}
+        </p>
+      </form>
       <section className="panel stack">
         <h2>Sound</h2>
         <label className="checkbox">

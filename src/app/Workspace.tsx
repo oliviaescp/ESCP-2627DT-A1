@@ -16,6 +16,7 @@ import {
 import { workspaceSchema } from "../infrastructure/schema";
 import {
   buildDashboard,
+  refreshDashboardWarnings,
   refreshSampleSources,
   withMappedSourceDates,
 } from "./workflow";
@@ -77,6 +78,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const result = loadWorkspace(workspaceSchema);
     const saved = result.workspace;
     if (saved) {
+      const now = new Date().toISOString();
       result.workspace = {
         ...saved,
         draft:
@@ -93,7 +95,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             refreshSampleSources(dashboard),
           );
           return updated === dashboard
-            ? dashboard
+            ? dashboard.updatedAt.slice(0, 10) === now.slice(0, 10)
+              ? dashboard
+              : refreshDashboardWarnings(dashboard, saved.freshnessDays, now)
             : buildDashboard(
                 updated,
                 dashboard.name,

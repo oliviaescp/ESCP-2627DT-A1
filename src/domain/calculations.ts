@@ -91,6 +91,12 @@ function compute(formula: string, inputs: number[]): number | undefined {
   if (formula === "growth") return inputs[0];
   return undefined;
 }
+export function revenueGrowth(current: number, previous: number) {
+  if (!previous) return undefined;
+  const growth = (current / previous - 1) * 100;
+  return Number.isFinite(growth) ? growth : undefined;
+}
+
 const formulaText = (definition: KpiDefinition) =>
   definition.custom && !definition.requiredInputs.length
     ? "Calculation setup required"
@@ -395,7 +401,7 @@ export function calculateKpi(
       current_revenue: operands[0],
       previous_revenue: previousOperands[0],
     };
-    value = ((operands[0] - previousOperands[0]) / previousOperands[0]) * 100;
+    value = revenueGrowth(operands[0], previousOperands[0]);
   }
   if (value === undefined || !Number.isFinite(value)) {
     notes.push(

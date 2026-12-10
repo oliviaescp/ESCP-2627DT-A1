@@ -913,8 +913,11 @@ summary {
 .generation .complete {
   color: var(--green);
 }
-.freshness-setting {
-  margin-top: 22px;
+.freshness-control {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 14px;
 }
 code {
   white-space: pre-wrap;
@@ -1059,6 +1062,11 @@ code {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 296px), 1fr));
   gap: 16px;
+}
+.saved-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
 }
 .saved-card {
   display: grid;

@@ -76,7 +76,7 @@ On Overview, choose **Create custom dashboard** to start with empty fields, or c
 
 - Currency is EUR. Percentage values and targets use 0–100.
 - Revenue is summed over the selected reporting period. The default is the latest month in the source; a target applies to the entire selected period and is not automatically prorated. Source history charts show monthly values separately from the reporting-period cards.
-- Revenue growth = `(current revenue − comparison revenue) / comparison revenue × 100`.
+- Revenue growth = `(current revenue − comparison revenue) / comparison revenue × 100`. The growth chart compares adjacent months and leaves gaps when either month has no valid revenue.
 - Food cost, repeat customer, delivery share, completion, utilization, and the template ratios (gross margin, conversion, stockout, return, cart abandonment, marketing cost, scrap, on-time delivery, machine utilization, churn, trial conversion, occupancy, rent collection, and maintenance cost) are ratios of summed numerator and denominator inputs, multiplied by 100. Ratios are weighted by their underlying totals, not averaged row percentages.
 - Team/client/tenant satisfaction uses an equal-row arithmetic mean on a 0–10 scale.
 - Project revenue, overdue tasks, production volume, recurring revenue, new customers, and rental income use sums. Project completion uses explicit completed/total counts; no project-status-to-count inference is made.

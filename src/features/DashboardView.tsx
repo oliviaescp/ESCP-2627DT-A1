@@ -353,6 +353,7 @@ function PeriodEvidence({
   const comparison = scope === "comparison";
   const range = comparison ? result.comparisonPeriod : result.period;
   const name = comparison ? "Comparison evidence" : "Reporting evidence";
+  const baseline = comparison ? result.operands.previous_revenue : undefined;
   return (
     <Sheet
       title={`${result.name} · ${name}`}
@@ -365,10 +366,13 @@ function PeriodEvidence({
     >
       <div className="stack">
         {range && <p>{formatPeriod(range)}</p>}
+        {baseline !== undefined && (
+          <p className="eyebrow">Comparison revenue</p>
+        )}
         <p className="kpi-value">
           {formatMetric(
-            comparison ? result.previousValue : result.value,
-            result.unit,
+            baseline ?? (comparison ? result.previousValue : result.value),
+            baseline === undefined ? result.unit : "currency",
           )}
         </p>
         <p>

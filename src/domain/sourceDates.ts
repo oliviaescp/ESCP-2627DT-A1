@@ -47,3 +47,15 @@ export function sourceWithDateRange(
     return source;
   return { ...source, period };
 }
+
+export function sourceFreshness(
+  lastRecord: string | undefined,
+  today: string | undefined,
+  freshnessDays: number,
+): DataSource["freshness"] {
+  if (!lastRecord || !today) return "unknown";
+  return (Date.parse(today) - Date.parse(lastRecord)) / 86_400_000 >
+    freshnessDays
+    ? "outdated"
+    : "current";
+}

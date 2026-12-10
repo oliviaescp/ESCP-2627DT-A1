@@ -8,6 +8,7 @@ import type {
 import { formatValue, parseDate, parseNumber } from "./calculations";
 import { normalizeField } from "./mappingRules";
 import { INPUT_ALIASES } from "./kpiDefinitions";
+import { sourceFreshness } from "./sourceDates";
 
 export function generateWarnings(
   results: KpiResult[],
@@ -91,12 +92,7 @@ export function generateWarnings(
       .filter((d): d is string => !!d)
       .sort();
     const lastDate = dates.at(-1);
-    if (
-      currentDate &&
-      lastDate &&
-      (Date.parse(currentDate) - Date.parse(lastDate)) / 86400000 >
-        freshnessDays
-    )
+    if (sourceFreshness(lastDate, currentDate, freshnessDays) === "outdated")
       warnings.push({
         id: `stale-${source.id}`,
         priority: "medium",

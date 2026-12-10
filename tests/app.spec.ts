@@ -1155,3 +1155,103 @@ test("discarding edits preserves the saved dashboard and releases the nested dia
     page.getByRole("button", { name: "Create custom dashboard", exact: true }),
   ).toBeVisible();
 });
+
+test("revenue growth has a history chart and the freshness threshold applies when submitted", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-10T12:00:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await start(page);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page
+    .getByRole("searchbox", { name: "Find a KPI" })
+    .fill("Revenue growth");
+  await page.getByRole("checkbox", { name: /^Revenue growth/ }).check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Load restaurant sample data", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Confirm fields and generate", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Trend metric", exact: true })
+    .selectOption({ label: "Revenue growth" });
+  await expect(
+    page.getByRole("img", { name: /Revenue growth monthly trend/ }),
+  ).toBeVisible();
+  await page.getByText("Trend values and data notes", { exact: true }).click();
+  await expect(
+    page.getByText("Revenue growth: 3.3%", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const threshold = page.getByRole("spinbutton", {
+    name: "Outdated-source threshold (days)",
+    exact: true,
+  });
+  await threshold.fill("0");
+  await page
+    .getByRole("button", { name: "Apply threshold", exact: true })
+    .click();
+  await expect(
+    page.getByText("Enter a whole number from 1 to 3,650 days.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await threshold.fill("20");
+  await page
+    .getByRole("button", { name: "Apply threshold", exact: true })
+    .click();
+  await expect(
+    page.getByText("Source alerts updated using a 20-day threshold.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Inspect source", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Outdated · 20-day threshold",
+  );
+});
+
+test("the saved dashboard library finds a view and recovers from an empty search", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Restaurant sample", exact: true })
+    .click();
+  for (const sample of ["Consulting", "Restaurant"]) {
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await page.locator(".saved-samples summary").click();
+    await page
+      .getByRole("button", { name: `${sample} sample`, exact: true })
+      .click();
+  }
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  const search = page.getByRole("searchbox", {
+    name: "Find a dashboard",
+    exact: true,
+  });
+  await search.fill("consulting");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Northstar Consulting");
+  await search.fill("missing");
+  await expect(
+    page.getByRole("heading", { name: "No matching dashboards" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("article")).toHaveCount(3);
+  await page
+    .getByRole("combobox", { name: "Sort dashboards" })
+    .selectOption("name");
+  await expect(page.getByRole("article").first()).toContainText(
+    "Northstar Consulting",
+  );
+});

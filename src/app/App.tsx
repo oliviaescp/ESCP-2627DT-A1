@@ -16,6 +16,7 @@ import {
   newDraft,
   removeSource,
   replaceSource,
+  refreshDashboardWarnings,
   withSampleData,
 } from "./workflow";
 import type {
@@ -368,6 +369,7 @@ export default function App() {
               <Overview
                 guide={<QuickGuide onOpenPractice={saveAndOpen} />}
                 dashboards={state.dashboards}
+                activeId={state.activeDashboardId}
                 hasDraft={!!state.draft}
                 onCreate={create}
                 onSample={openSample}
@@ -426,6 +428,7 @@ export default function App() {
                 onCreate={create}
                 onDelete={deleteSource}
                 onReplace={replace}
+                freshnessDays={state.freshnessDays}
               />
             }
           />
@@ -445,39 +448,27 @@ export default function App() {
           <Route
             path="/settings"
             element={
-              <>
-                <SettingsView
-                  theme={state.theme}
-                  interfaceSounds={state.interfaceSounds}
-                  onInterfaceSounds={(interfaceSounds) =>
-                    patch({ interfaceSounds })
-                  }
-                  onTheme={(theme) => patch({ theme })}
-                  onClear={() => {
-                    if (clear()) navigate("/");
-                  }}
-                  storageMessage={storageMessage}
-                />
-                <label className="field freshness-setting">
-                  Outdated-source threshold (days)
-                  <input
-                    type="number"
-                    min="1"
-                    max="3650"
-                    value={state.freshnessDays}
-                    onChange={(e) => {
-                      const days = Number(e.target.value);
-                      if (Number.isInteger(days) && days >= 1 && days <= 3650)
-                        patch({
-                          freshnessDays: days,
-                          dashboards: state.dashboards.map((d) =>
-                            buildDashboard(d, d.name, d, days),
-                          ),
-                        });
-                    }}
-                  />
-                </label>
-              </>
+              <SettingsView
+                theme={state.theme}
+                interfaceSounds={state.interfaceSounds}
+                onInterfaceSounds={(interfaceSounds) =>
+                  patch({ interfaceSounds })
+                }
+                onTheme={(theme) => patch({ theme })}
+                onClear={() => {
+                  if (clear()) navigate("/");
+                }}
+                storageMessage={storageMessage}
+                freshnessDays={state.freshnessDays}
+                onFreshnessChange={(days) =>
+                  patch((latest) => ({
+                    freshnessDays: days,
+                    dashboards: latest.dashboards.map((dashboard) =>
+                      refreshDashboardWarnings(dashboard, days),
+                    ),
+                  }))
+                }
+              />
             }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -499,7 +490,11 @@ export default function App() {
         <GuideHelp {...guideHelp} onClose={() => setGuideHelp(null)} />
       )}
       {source && (
-        <SourceDetails source={source} onClose={() => setSourceId(null)} />
+        <SourceDetails
+          source={source}
+          freshnessDays={state.freshnessDays}
+          onClose={() => setSourceId(null)}
+        />
       )}
       {deleteId && (
         <Sheet title="Delete this dashboard?" onClose={() => setDeleteId(null)}>
