@@ -1196,13 +1196,6 @@ code {
   color: var(--muted);
   font-size: 0.82rem;
 }
-.view-changes {
-  margin: 0;
-  border-top: 1px solid var(--line);
-  padding: 8px 16px;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
 .filter-chip {
   color: var(--accent);
   background: var(--accent-soft);
@@ -1597,20 +1590,20 @@ code {
 
 @media (prefers-reduced-motion: no-preference) {
   .launch-screen {
-    animation: launch-out 2100ms linear both;
+    animation: launch-out 1350ms linear both;
   }
 
   .launch-mark {
-    animation: launch-mark-in 850ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+    animation: launch-mark-in 580ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
   }
 
   .launch-mark path {
     stroke-dasharray: 40;
-    animation: launch-trend-in 650ms ease-out 280ms both;
+    animation: launch-trend-in 460ms ease-out 160ms both;
   }
 
   .launch-name {
-    animation: launch-name-in 720ms ease-out 300ms both;
+    animation: launch-name-in 460ms ease-out 200ms both;
   }
 }
 
@@ -2024,6 +2017,299 @@ code {
   flex-wrap: wrap;
 }
 
+.dashboard-heading h1 {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-mobile-actions {
+  display: none;
+}
+
+.dashboard-recovery {
+  margin-bottom: 0;
+  border-inline-start: 4px solid var(--accent);
+}
+
+.dashboard-recovery h3 {
+  margin: 0 0 6px;
+}
+
+.pending-kpis {
+  margin-top: 8px;
+}
+
+.pending-kpis summary {
+  padding-block: 12px;
+  color: var(--accent);
+}
+
+.kpi-card {
+  position: relative;
+}
+
+.kpi-update-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kpi-update-flash {
+    animation: kpi-update 1050ms ease-out both;
+  }
+}
+
+@keyframes kpi-update {
+  0%,
+  24% {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    opacity: 1;
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    opacity: 0;
+  }
+}
+
+.period-comparison {
+  min-width: 0;
+  padding: 12px;
+  background: var(--neutral);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.period-comparison .section-heading {
+  margin: 0 0 6px;
+}
+
+.period-comparison h3,
+.period-comparison-value p {
+  margin: 0;
+}
+
+.period-comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.period-comparison-value {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border-radius: 8px;
+  border-block-start: 3px solid var(--ink);
+}
+
+.period-comparison-value--reporting {
+  border-block-start-color: var(--accent);
+}
+
+.period-comparison-value p,
+.period-comparison-filters {
+  font-size: 0.83rem;
+  color: var(--muted);
+}
+
+.period-comparison-value p strong,
+.period-comparison-value .period-comparison-number {
+  color: var(--ink);
+}
+
+.period-comparison-value .period-comparison-number {
+  font-size: clamp(1.05rem, 3vw, 1.65rem);
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+.period-comparison-value button {
+  justify-self: start;
+  text-align: start;
+  padding-inline: 0;
+  color: var(--accent);
+  line-height: 1.25;
+}
+
+.period-comparison-filters {
+  overflow-wrap: anywhere;
+}
+
+.period-comparison > p:last-child {
+  margin: 10px 0 0;
+}
+
+.period-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparison-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+
+.comparison-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.comparison-legend i {
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.comparison-legend .reporting-marker {
+  background: var(--accent);
+}
+
+.confirmation-region {
+  position: fixed;
+  z-index: 20;
+  inset-inline-end: 20px;
+  inset-block-end: 24px;
+  max-width: min(390px, calc(100vw - 40px));
+  pointer-events: none;
+}
+
+.confirmation-region > * {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 6px 16px #13213b24;
+}
+
+@media (max-width: 767px) {
+  .dashboard-view {
+    gap: 14px;
+  }
+
+  .dashboard-heading {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .dashboard-heading h1 {
+    font-size: clamp(1.42rem, 6vw, 1.85rem);
+    margin-bottom: 4px;
+  }
+
+  .dashboard-heading .subtitle {
+    font-size: 0.85rem;
+  }
+
+  .dashboard-heading .dashboard-action-row {
+    display: none;
+  }
+
+  .dashboard-mobile-actions {
+    position: relative;
+    display: block;
+  }
+
+  .dashboard-mobile-actions > summary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.87rem;
+  }
+
+  .dashboard-more-menu {
+    position: absolute;
+    z-index: 2;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + 6px);
+    display: grid;
+    gap: 4px;
+    min-width: max-content;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 4px 16px #13213b24;
+  }
+
+  .dashboard-more-menu button {
+    justify-content: flex-start;
+  }
+
+  .dashboard-view .view-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .dashboard-view .view-date-secondary {
+    display: none;
+  }
+
+  .dashboard-view .view-bar > .secondary {
+    justify-self: end;
+    padding-inline: 8px;
+    font-size: 0.83rem;
+  }
+
+  .dashboard-view .view-summary {
+    padding: 5px 10px;
+  }
+
+  .dashboard-updated {
+    display: none;
+  }
+
+  .business-summary {
+    padding: 12px;
+  }
+
+  .business-summary-heading {
+    margin-bottom: 6px;
+  }
+
+  .business-summary-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .business-summary-icon .icon {
+    width: 16px;
+  }
+
+  .business-summary-lead {
+    font-size: 0.98rem;
+    line-height: 1.45;
+  }
+
+  .confirmation-region {
+    inset-block-end: calc(80px + env(safe-area-inset-bottom));
+  }
+}
+
 .review-export-sheet {
   max-width: 760px;
 }
@@ -2084,6 +2370,12 @@ code {
 
 .review-document th:first-child {
   width: 34%;
+}
+
+.review-document table small {
+  display: block;
+  color: inherit;
+  font-weight: 400;
 }
 
 .review-document ul {

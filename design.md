@@ -4,7 +4,7 @@
 
 ## Product character
 
-dAIshi helps restaurant and consulting teams track business decisions and trace each result to its source. Overview offers a guided practice run, a fictional sample preview, and dashboard creation. The dashboard leads with the decision and a locally calculated AI summary before the active periods, KPIs, and warnings.
+dAIshi helps teams track business decisions and trace each result to its source. Overview offers a guided practice run, restaurant and consulting sample previews, and dashboard creation. The dashboard puts the decision and reporting dates above a locally calculated AI summary, followed by KPIs and warnings.
 
 ## Visual foundations
 
@@ -35,7 +35,7 @@ Use Avenir Next when available, followed by Segoe UI and system sans-serif. Disp
 
 The dashboard groups the decision and time periods above the KPI cards. On phones, use one or two card columns and stack the chart above warnings. At tablet widths, use up to four KPI columns. At desktop widths, place the chart and warnings side by side. Keep the same information order and accessible controls at every width.
 
-**Dates and filters** opens a sheet for period presets, custom comparison dates, and searchable choices from source fields. Active selections appear as removable chips. Persistent navigation sits at the bottom of small screens and moves into the header at wider widths.
+**Dates and filters** opens a sheet for month presets, custom reporting and comparison dates, and searchable choices from source fields. Active selections appear as removable chips. On phones, dashboard editing and review export sit in **More**. Persistent navigation sits at the bottom of small screens and moves into the header at wider widths.
 
 ## Navigation and controls
 
@@ -80,7 +80,9 @@ The practice guide uses a full-screen dialog on phones and a two-column layout o
 
 Restore the walkthrough after a refresh. Offer standalone exercises in the dates and filters panel and in KPI evidence, with the original panel available after the exercise closes.
 
-In warning details, place the reviewed checkbox and follow-up note near the explanation. The review export uses a compact print layout with the dashboard name, periods, filters, KPI values, warning follow-ups, and source columns.
+In warning details, place the reviewed checkbox and follow-up note near the explanation. The review export uses a compact print layout with the dashboard name, periods, filters, KPI values and deltas, warning follow-ups, and source columns. Comparison highlights the months that overlap the selected dates and uses the exact ranges for its values. Both periods share the same filters and link to their own source evidence.
+
+Summarize shared source or mapping gaps in one alert with a recovery action. Briefly outline changed KPI cards after dates or filters are applied and announce the change count. Respect reduced motion and skip the opening animation on refresh. Keep sound off until enabled in Settings and pair it with visible feedback.
 
 ## Sources, settings, and privacy
 

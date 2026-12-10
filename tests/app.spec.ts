@@ -144,6 +144,7 @@ test("restaurant sample: evidence, warnings, manual mapping, refresh, edit, reop
   await expect(
     page.getByRole("heading", { name: "Northstar Kitchen", exact: true }),
   ).toBeVisible();
+  await page.locator(".dashboard-mobile-actions summary").click();
   await page
     .getByRole("button", { name: "Edit dashboard", exact: true })
     .click();
@@ -210,7 +211,18 @@ test("consulting journey and source deletion invalidate dependent results", asyn
   await page
     .getByRole("button", { name: "Open dashboard", exact: true })
     .click();
+  await expect(
+    page.getByRole("heading", { name: "Add a data source" }),
+  ).toBeVisible();
+  await page.locator(".pending-kpis summary").click();
   await expect(page.locator(".kpi-card").first()).toContainText("Unavailable");
+  await page.getByRole("link", { name: /Alerts/ }).click();
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("4 KPIs need a source");
+  await page.getByRole("button", { name: "Add data source" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Bring your information" }),
+  ).toBeVisible();
 });
 
 test("sample shortcut, combined filters, empty results, and reset", async ({
@@ -344,12 +356,14 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   await expect(revenue).toContainText("€49K");
 
   await page.getByRole("button", { name: "Remove Project: Atlas" }).click();
-  await expect(page.getByText(/No KPI values are available/)).toBeVisible();
-  await expect(summary).toContainText(
-    "The current view has no KPI values to summarize",
-  );
+  await expect(
+    page.getByRole("heading", { name: "No records for this view" }),
+  ).toBeVisible();
+  await page.locator(".pending-kpis summary").click();
   await expect(revenue).toContainText("Unavailable");
-  await page.getByRole("button", { name: "Reset view", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
   await expect(revenue).toContainText("€109K");
   await expect(
     page.getByRole("button", { name: "Reset view", exact: true }),
@@ -370,7 +384,9 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
     .click();
   await expect(reopenGuide).toBeFocused();
   await page.reload();
-  await page.getByRole("button", { name: "Skip intro", exact: true }).click();
+  await expect(page.getByRole("main", { name: "dAIshi launch" })).toHaveCount(
+    0,
+  );
   await expect(reopenGuide).toBeVisible();
 });
 
@@ -641,10 +657,14 @@ test("warning follow-up and export use the selected view and the contextual guid
     .getByRole("textbox", { name: "What will you check next?" })
     .fill("Reconcile Atlas invoices with the delivery log.");
   await warning.getByRole("button", { name: "Save follow-up" }).click();
+  await expect(
+    page.getByText("Follow-up saved.", { exact: true }),
+  ).toBeVisible();
   await expect(revenueWarning).toContainText("Reviewed");
   await page.reload();
   await expect(revenueWarning).toContainText("Reviewed");
 
+  await page.locator(".dashboard-mobile-actions summary").click();
   await page
     .getByRole("button", { name: "Export review", exact: true })
     .click();
@@ -654,7 +674,7 @@ test("warning follow-up and export use the selected view and the contextual guid
     "Reconcile Atlas invoices with the delivery log.",
   );
   await expect(report).toContainText("consulting_fictional_2026.csv");
-  await expect(report).toContainText("€49K");
+  await expect(report).toContainText("€49,000");
   await report.getByRole("button", { name: "Close", exact: true }).click();
 
   await page
@@ -684,6 +704,179 @@ test("warning follow-up and export use the selected view and the contextual guid
   await expect(
     warning.getByRole("textbox", { name: "What will you check next?" }),
   ).toHaveValue("Reconcile Atlas invoices with the delivery log.");
+});
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`exact period comparison and export at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    const mobile = viewport.width < 768;
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: "Consulting sample", exact: true })
+      .click();
+    const more = page.locator(".dashboard-mobile-actions summary");
+    const exportReview = page.getByRole("button", {
+      name: "Export review",
+      exact: true,
+    });
+    if (mobile) {
+      await expect(more).toBeVisible();
+      await expect(exportReview).toHaveCount(0);
+      expect(
+        (await page.locator(".kpi-card").first().boundingBox())!.y,
+      ).toBeLessThan(viewport.height);
+    } else {
+      await expect(more).toBeHidden();
+      await expect(exportReview).toBeVisible();
+    }
+
+    await page
+      .getByRole("button", { name: "Compare periods", exact: true })
+      .click();
+    const comparison = page.getByRole("region", {
+      name: "Project revenue period comparison",
+    });
+    await comparison.getByRole("button", { name: "Edit periods" }).click();
+    const editor = page.getByRole("dialog", { name: "Dates and filters" });
+    await expect(
+      editor
+        .getByRole("combobox", { name: "Comparison month" })
+        .locator('option[value="2026-11-01"]:disabled'),
+    ).toHaveCount(1);
+    await editor
+      .getByRole("combobox", { name: "Comparison month" })
+      .selectOption({ label: "August 2026" });
+    await editor
+      .getByRole("button", { name: "Custom reporting and comparison dates" })
+      .click();
+    await editor.getByLabel("Comparison end").fill("2026-11-02");
+    const apply = editor.getByRole("button", { name: "Apply to dashboard" });
+    await apply.click();
+    await expect(editor.getByText(/periods overlap/)).toBeVisible();
+    await expect(editor.getByLabel("Comparison end")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await editor.getByLabel("Comparison end").fill("2026-08-31");
+    await apply.click();
+    await expect(
+      page.getByRole("status").filter({ hasText: /KPIs? updated/ }),
+    ).toBeAttached();
+    await expect(page.locator(".kpi-update-flash").first()).toHaveCSS(
+      "animation-name",
+      "kpi-update",
+    );
+    await expect(comparison).toContainText("€109K");
+    await expect(comparison).toContainText("€86K");
+    await expect(comparison).toContainText("+€23,000.00 (+26.7%)");
+    await expect(page.locator(".recharts-reference-dot")).toHaveCount(2);
+    await page
+      .getByRole("combobox", { name: "Chart style" })
+      .selectOption("bar");
+    await expect(
+      page.locator('.recharts-bar-rectangle path[fill="var(--accent)"]'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('.recharts-bar-rectangle path[fill="var(--ink)"]'),
+    ).toHaveCount(1);
+    for (const [label, month] of [
+      ["Reporting evidence", "Nov"],
+      ["Comparison evidence", "Aug"],
+    ]) {
+      const link = comparison.getByRole("button", { name: label });
+      await link.click();
+      const evidence = page.getByRole("dialog", {
+        name: `Project revenue · ${label}`,
+      });
+      await expect(evidence).toContainText(month);
+      await expect(evidence).toContainText("consulting_fictional_2026.csv");
+      await expect(evidence).toContainText("→ date");
+      await page.keyboard.press("Escape");
+      await expect(link).toBeFocused();
+    }
+    await comparison.getByRole("button", { name: "Edit periods" }).click();
+    await editor.getByRole("checkbox", { name: "Atlas", exact: true }).check();
+    await apply.click();
+    await expect(comparison).toContainText("Project: Atlas");
+    await expect(comparison).toContainText("€49K");
+    await expect(comparison).toContainText("€37K");
+    await checkOverflow(page);
+    if (mobile) await more.click();
+    await exportReview.click();
+    const review = page.getByRole("dialog", { name: "Export review" });
+    await expect(review).toContainText("2026-08-01 – 2026-08-31");
+    await expect(
+      review.getByRole("row", { name: /Project revenue/ }),
+    ).toContainText("+€12,000");
+    await review.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(exportReview).toBeFocused();
+  });
+}
+
+test("sounds are opt-in and only play for preview and successful actions", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const createOscillator = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      document.documentElement.dataset.tones = String(
+        Number(document.documentElement.dataset.tones || 0) + 1,
+      );
+      return createOscillator.call(this);
+    };
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "dAIshi launch" })).toHaveCount(
+    0,
+  );
+  const root = page.locator("html");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const sounds = page.getByRole("checkbox", { name: "Interface sounds" });
+  await expect(sounds).not.toBeChecked();
+  await page.getByRole("button", { name: "Preview sound" }).click();
+  await expect(root).toHaveAttribute("data-tones", "2");
+  await expect(sounds).not.toBeChecked();
+  await sounds.check();
+  await page.reload();
+  await expect(sounds).toBeChecked();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Consulting sample", exact: true })
+    .click();
+  await expect(root).not.toHaveAttribute("data-tones", /.+/);
+  await page.locator(".warning-row").first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: "Mark as reviewed" }).check();
+  await dialog.getByRole("button", { name: "Save follow-up" }).click();
+  await expect(
+    page.getByText("Follow-up saved.", { exact: true }),
+  ).toBeVisible();
+  await expect(root).toHaveAttribute("data-tones", "2");
+  await start(page);
+  const input = page.getByLabel("Choose CSV or XLSX files");
+  await input.setInputFiles({
+    name: "broken.xlsx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("broken"),
+  });
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(root).not.toHaveAttribute("data-tones", /.+/);
+  await input.setInputFiles({
+    name: "revenue.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("date,revenue\n2026-11-01,100"),
+  });
+  await expect(
+    page.getByText("1 source added.", { exact: true }),
+  ).toBeVisible();
+  await expect(root).toHaveAttribute("data-tones", "2");
 });
 
 test("storage quota errors remain visible and do not prevent in-memory work", async ({

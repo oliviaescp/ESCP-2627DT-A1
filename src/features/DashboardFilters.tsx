@@ -73,6 +73,8 @@ function availablePeriods({ sources, mappings }: Dashboard) {
 
 const samePeriod = (a: DateRange, b: DateRange) =>
   a.start === b.start && a.end === b.end;
+const overlaps = (a: DateRange, b: DateRange) =>
+  a.start <= b.end && b.start <= a.end;
 
 function toggleValue(selections: Selections, field: string, value: string) {
   const existing = filterValues(selections[field]);
@@ -147,10 +149,11 @@ function FilterEditor({
       samePeriod(view.dateRange, preset.dateRange) &&
       samePeriod(view.comparisonPeriod, preset.comparisonPeriod),
   );
-  const matchedMonth = months.find(
-    (month) =>
-      samePeriod(view.dateRange, month.dateRange) &&
-      samePeriod(view.comparisonPeriod, month.comparisonPeriod),
+  const matchedMonth = months.find((month) =>
+    samePeriod(view.dateRange, month.dateRange),
+  );
+  const comparisonMonth = months.find((month) =>
+    samePeriod(view.comparisonPeriod, month.dateRange),
   );
   const updatePeriods = (
     periods: Pick<View, "dateRange" | "comparisonPeriod">,
@@ -171,10 +174,7 @@ function FilterEditor({
       setError("Enter a start and end date in order for both periods.");
       return;
     }
-    if (
-      view.dateRange.start <= view.comparisonPeriod.end &&
-      view.comparisonPeriod.start <= view.dateRange.end
-    ) {
+    if (overlaps(view.dateRange, view.comparisonPeriod)) {
       setCustom(true);
       setError(
         "The reporting and comparison periods overlap. Change one period and try again.",
@@ -219,30 +219,77 @@ function FilterEditor({
             </div>
           )}
           {months.length > 0 && (
-            <label className="field">
-              Reporting month
-              <select
-                value={matchedMonth?.dateRange.start ?? ""}
-                onChange={(event) => {
-                  const month = months.find(
-                    (choice) => choice.dateRange.start === event.target.value,
-                  );
-                  if (month) updatePeriods(month);
-                }}
-              >
-                <option value="" disabled>
-                  Choose a month
-                </option>
-                {months.map((month) => (
-                  <option
-                    key={month.dateRange.start}
-                    value={month.dateRange.start}
-                  >
-                    {month.label}
+            <div className="two-fields">
+              <label className="field">
+                Reporting month
+                <select
+                  value={matchedMonth?.dateRange.start ?? ""}
+                  onChange={(event) => {
+                    const month = months.find(
+                      (choice) => choice.dateRange.start === event.target.value,
+                    );
+                    if (month) {
+                      const automatic =
+                        matchedMonth &&
+                        samePeriod(
+                          view.comparisonPeriod,
+                          matchedMonth.comparisonPeriod,
+                        );
+                      updatePeriods({
+                        dateRange: month.dateRange,
+                        comparisonPeriod:
+                          !automatic &&
+                          validRange(view.comparisonPeriod) &&
+                          !overlaps(month.dateRange, view.comparisonPeriod)
+                            ? view.comparisonPeriod
+                            : month.comparisonPeriod,
+                      });
+                    }
+                  }}
+                >
+                  <option value="" disabled>
+                    Choose a month
                   </option>
-                ))}
-              </select>
-            </label>
+                  {months.map((month) => (
+                    <option
+                      key={month.dateRange.start}
+                      value={month.dateRange.start}
+                    >
+                      {month.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                Comparison month
+                <select
+                  value={comparisonMonth?.dateRange.start ?? ""}
+                  onChange={(event) => {
+                    const month = months.find(
+                      (choice) => choice.dateRange.start === event.target.value,
+                    );
+                    if (month)
+                      updatePeriods({
+                        dateRange: view.dateRange,
+                        comparisonPeriod: month.dateRange,
+                      });
+                  }}
+                >
+                  <option value="" disabled>
+                    Choose a comparison month
+                  </option>
+                  {months.map((month) => (
+                    <option
+                      key={month.dateRange.start}
+                      value={month.dateRange.start}
+                      disabled={overlaps(view.dateRange, month.dateRange)}
+                    >
+                      {month.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
           <div className="filter-period-summary">
             <p>
@@ -393,15 +440,17 @@ export function DashboardFilters({
   dashboard,
   sourceLabel,
   onUpdate,
+  open,
+  onOpenChange,
   onGuideHelp,
 }: {
   dashboard: Dashboard;
   sourceLabel: string;
   onUpdate: (dashboard: Dashboard) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onGuideHelp?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [before, setBefore] = useState<Dashboard["kpiResults"]>();
   const opener = useRef<HTMLButtonElement>(null);
   const options = useMemo(
     () => filterOptions(dashboard.sources, dashboard.mappings),
@@ -425,18 +474,7 @@ export function DashboardFilters({
   const results = dashboard.kpiResults.filter(
     (result) => result.value !== undefined,
   ).length;
-  const previous = new Map(before?.map((result) => [result.kpiId, result]));
-  const changed = dashboard.kpiResults.filter((result) => {
-    const old = previous.get(result.kpiId);
-    return (
-      old &&
-      (result.value !== old.value ||
-        result.previousValue !== old.previousValue ||
-        result.status !== old.status)
-    );
-  });
   const changeView = (view: Partial<View>) => {
-    setBefore(dashboard.kpiResults);
     onUpdate({ ...dashboard, ...view });
     if (!open) opener.current?.focus();
   };
@@ -457,24 +495,24 @@ export function DashboardFilters({
           <span>Reporting period</span>
           <strong>{showPeriod(dashboard.dateRange)}</strong>
         </div>
-        <div className="view-date">
+        <div className="view-date view-date-secondary">
           <span>Compared with</span>
           <strong>{showPeriod(dashboard.comparisonPeriod)}</strong>
         </div>
-        <div className="view-date">
+        <div className="view-date view-date-secondary">
           <span>Data source</span>
           <strong>{sourceLabel}</strong>
         </div>
         <button
           className="secondary"
           ref={opener}
-          onClick={() => setOpen(true)}
+          onClick={() => onOpenChange(true)}
         >
           <Icon name="filter" /> Dates and filters
         </button>
       </div>
       <div className="view-summary">
-        <p role="status">
+        <p className="view-count">
           {results} of {dashboard.kpiResults.length} KPIs available
           {selected.length
             ? ` · ${selected.length} ${selected.length === 1 ? "field" : "fields"} filtered`
@@ -508,13 +546,6 @@ export function DashboardFilters({
           </div>
         )}
       </div>
-      {before && (
-        <p className="view-changes" role="status">
-          {changed.length
-            ? `Changed KPIs: ${changed.map((result) => result.name).join(", ")}`
-            : "KPI values and statuses stayed the same."}
-        </p>
-      )}
       {open && (
         <FilterEditor
           dashboard={dashboard}
@@ -523,9 +554,9 @@ export function DashboardFilters({
           options={options}
           onApply={(view) => {
             changeView(view);
-            setOpen(false);
+            onOpenChange(false);
           }}
-          onClose={() => setOpen(false)}
+          onClose={() => onOpenChange(false)}
           onGuideHelp={onGuideHelp}
         />
       )}

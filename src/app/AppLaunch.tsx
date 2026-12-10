@@ -2,15 +2,27 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
 
 export function AppLaunch({ children }: { children: ReactNode }) {
-  const [launching, setLaunching] = useState(true);
+  const [launching, setLaunching] = useState(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    try {
+      return sessionStorage.getItem("daishi.intro.seen") !== "yes";
+    } catch {
+      return true;
+    }
+  });
+
+  const finish = () => {
+    try {
+      sessionStorage.setItem("daishi.intro.seen", "yes");
+    } catch {
+      /* Continue when session storage is disabled. */
+    }
+    setLaunching(false);
+  };
 
   useEffect(() => {
     if (!launching) return;
-    const finish = () => setLaunching(false);
-    const reducedMotion = matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const timer = window.setTimeout(finish, reducedMotion ? 350 : 2100);
+    const timer = window.setTimeout(finish, 1350);
     const skip = (event: KeyboardEvent) => {
       if (event.key === "Escape") finish();
     };
@@ -31,7 +43,7 @@ export function AppLaunch({ children }: { children: ReactNode }) {
         </span>
         <h1 className="launch-name">dAIshi</h1>
       </div>
-      <button className="launch-skip" onClick={() => setLaunching(false)}>
+      <button className="launch-skip" onClick={finish}>
         Skip intro
       </button>
     </main>

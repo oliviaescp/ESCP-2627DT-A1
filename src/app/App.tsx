@@ -39,19 +39,33 @@ import {
 } from "../features/Management";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
+import { dashboardReview } from "../domain/dashboardReview";
+import {
+  playInterfaceSound,
+  prepareInterfaceSound,
+} from "../infrastructure/interfaceSound";
 export default function App() {
-  const { state, patch, storageMessage, clear, blocked } = useWorkspace();
+  const { state, patch, persistPatch, storageMessage, clear, blocked } =
+    useWorkspace();
   const navigate = useNavigate();
   const location = useLocation();
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [confirmation, setConfirmation] = useState<{ text: string } | null>(
+    null,
+  );
   const [guideHelp, setGuideHelp] = useState<{
     lesson: GuideLesson;
     scenario: SampleScenario;
     path: string;
   } | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    if (!confirmation) return;
+    const timer = window.setTimeout(() => setConfirmation(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [confirmation]);
   useEffect(() => {
     setGuideHelp((help) => (help?.path === location.pathname ? help : null));
   }, [location.pathname]);
@@ -117,7 +131,7 @@ export default function App() {
     review: WarningReview,
   ) => {
     const key = warningReviewKey(dashboard, warning);
-    patch({
+    const persisted = persistPatch({
       dashboards: state.dashboards.map((saved) => {
         if (saved.id !== dashboard.id) return saved;
         const warningReviews = { ...saved.warningReviews };
@@ -126,6 +140,12 @@ export default function App() {
         return { ...saved, warningReviews };
       }),
     });
+    setConfirmation({
+      text: persisted
+        ? "Follow-up saved."
+        : "Follow-up kept in this tab. The browser could not save it.",
+    });
+    if (persisted && state.interfaceSounds) void playInterfaceSound();
   };
   const update = (d: Dashboard) => {
     try {
@@ -139,14 +159,33 @@ export default function App() {
       );
     }
   };
-  const edit = (d: Dashboard) => {
+  const edit = (
+    d: Dashboard,
+    step: "context" | "upload" | "mapping" = "context",
+  ) => {
+    const sameDraft = state.editingDashboardId === d.id && state.draft;
+    if (!sameDraft && state.draft && state.pausedSetup) {
+      setNotice(
+        "Finish the current dashboard setup before opening another. Your earlier draft is saved.",
+      );
+      create();
+      return;
+    }
     patch({
-      draft: structuredClone(d),
-      draftStep: 0,
+      draft: sameDraft || structuredClone(d),
+      draftStep: step === "upload" ? 2 : step === "mapping" ? 3 : 0,
       activeDashboardId: d.id,
       editingDashboardId: d.id,
+      pausedSetup:
+        !sameDraft && state.draft
+          ? {
+              draft: state.draft,
+              draftStep: state.draftStep,
+              editingDashboardId: state.editingDashboardId,
+            }
+          : state.pausedSetup,
     });
-    navigate("/onboarding/context");
+    navigate(`/onboarding/${step}`);
   };
   const deleteSource = (id: string) => {
     patch({
@@ -155,6 +194,10 @@ export default function App() {
         return buildDashboard(changed, d.name, d, state.freshnessDays);
       }),
       draft: state.draft ? removeSource(state.draft, id) : null,
+      pausedSetup: state.pausedSetup && {
+        ...state.pausedSetup,
+        draft: removeSource(state.pausedSetup.draft, id),
+      },
     });
     setSourceId(null);
     setNotice(
@@ -162,6 +205,7 @@ export default function App() {
     );
   };
   const replace = async (id: string, file: File) => {
+    if (state.interfaceSounds) prepareInterfaceSound();
     const parsed = await parseFile(file);
     const replacement = createDataSource(parsed, id);
     const modify = (d: Draft): Draft => ({
@@ -176,18 +220,25 @@ export default function App() {
         buildDashboard(modify(d), d.name, d, state.freshnessDays),
       ),
       draft: state.draft ? modify(state.draft) : null,
+      pausedSetup: state.pausedSetup && {
+        ...state.pausedSetup,
+        draft: modify(state.pausedSetup.draft),
+      },
     });
     setNotice(
       "Source replaced. Its mappings require confirmation; edit the dashboard to review them.",
     );
+    if (state.interfaceSounds) void playInterfaceSound();
   };
-  const count = state.dashboards.reduce(
-    (n, d) =>
+  const count = state.dashboards.reduce((n, d) => {
+    const { issue, warnings } = dashboardReview(d);
+    return (
       n +
-      d.warnings.filter((warning) => !getWarningReview(d, warning)?.reviewedAt)
-        .length,
-    0,
-  );
+      Number(Boolean(issue)) +
+      warnings.filter((warning) => !getWarningReview(d, warning)?.reviewedAt)
+        .length
+    );
+  }, 0);
   return (
     <div className="app-shell">
       <a
@@ -351,6 +402,9 @@ export default function App() {
             element={
               <AlertsView
                 dashboards={state.dashboards}
+                onRecover={(dashboard, kind) =>
+                  edit(dashboard, kind === "source" ? "upload" : "mapping")
+                }
                 onReviewSource={setSourceId}
                 onSaveReview={saveReview}
               />
@@ -362,6 +416,10 @@ export default function App() {
               <>
                 <SettingsView
                   theme={state.theme}
+                  interfaceSounds={state.interfaceSounds}
+                  onInterfaceSounds={(interfaceSounds) =>
+                    patch({ interfaceSounds })
+                  }
                   onTheme={(theme) => patch({ theme })}
                   onClear={() => {
                     clear();
@@ -399,6 +457,13 @@ export default function App() {
           </p>
         )}
       </main>
+      <div className="confirmation-region" role="status" aria-atomic="true">
+        {confirmation && (
+          <p className="confirmation-toast" key={confirmation.text}>
+            {confirmation.text}
+          </p>
+        )}
+      </div>
       {guideHelp && guideHelp.path === location.pathname && (
         <GuideHelp {...guideHelp} onClose={() => setGuideHelp(null)} />
       )}
@@ -443,7 +508,7 @@ function DashboardRoute({
   onSaveReview,
   onGuideHelp,
 }: {
-  onEdit: (d: Dashboard) => void;
+  onEdit: (d: Dashboard, step?: "context" | "upload" | "mapping") => void;
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
   onSaveReview: (d: Dashboard, warning: Warning, review: WarningReview) => void;
@@ -457,6 +522,7 @@ function DashboardRoute({
       key={d.id}
       dashboard={d}
       onEdit={() => onEdit(d)}
+      onRecover={(kind) => onEdit(d, kind === "source" ? "upload" : "mapping")}
       onUpdate={onUpdate}
       onReviewSource={onReviewSource}
       onSaveReview={(warning, review) => onSaveReview(d, warning, review)}

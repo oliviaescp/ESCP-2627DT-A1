@@ -66,9 +66,10 @@ On Overview, choose **Create custom dashboard** to start with empty fields, or c
 2. Select the KPIs you want to track. Open **Targets and alerts** for a KPI to edit its target and thresholds or change its position.
 3. Load a fictional sample or choose fictional CSV/XLSX files. Review detected columns and file notes.
 4. Review the field mappings. Confirm them individually or use **Confirm fields and generate** to approve the selected fields and open the dashboard. A KPI with missing inputs explains why its value is unavailable.
-5. Use **Dates and filters** to set reporting and comparison dates or choose values from source fields. Values within a field are combined, and each selected field must match the row. Remove individual chips or use **Reset view** to restore the latest source month and clear field selections.
-6. Read the **AI summary** for the key result, its comparison, and flagged items. It uses on-device rules, updates with the current view, and links to supporting evidence. Use **Edit dashboard** to change setup, **Sources** to manage files, and **Settings** to manage the theme and browser workspace.
-7. Open a warning to mark it as reviewed or record a follow-up. Reviews apply to the warning in the current period and filtered view. Use **Export review** to print or save a one-page summary of the current view as a PDF.
+5. Use **Dates and filters** to pick reporting and comparison months or enter custom date ranges. Values within a field are combined, and each selected field must match the row. **Clear filters** keeps the dates. **Reset view** returns to the latest source month and clears field selections.
+6. Read the **AI summary** for the key finding, then use **Compare periods** in the trend panel to see both values, the change, and the supporting source fields for each range. The same filters apply to both ranges.
+7. Open a warning to mark it as reviewed or record a follow-up. Reviews apply to the warning in the current period and filtered view. Use **Export review** to print or save a one-page summary as a PDF. On phones, **Edit dashboard** and **Export review** are in **More**.
+8. Use **Sources** to manage files. **Settings** lets you preview and turn on sounds for successful file imports and saved follow-ups. Sounds are off by default.
 
 ## Calculation contract
 

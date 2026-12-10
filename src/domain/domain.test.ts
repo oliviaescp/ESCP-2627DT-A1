@@ -91,6 +91,28 @@ describe("deterministic fixed formulas", () => {
       ),
     ).toBe(true);
   });
+  it("keeps the filtered comparison and its source when the reporting period has no rows", () => {
+    const { sources, mappings } = fixture("consulting");
+    const previous = getMonthRanges("2026-08-01").dateRange;
+    const result = calculateKpi(
+      definition("consulting-revenue"),
+      sources,
+      mappings,
+      getMonthRanges("2026-12-01").dateRange,
+      previous,
+      { project: ["Atlas"] },
+    );
+    expect(result.value).toBeUndefined();
+    expect(result.previousValue).toBe(37000);
+    expect(result.comparisonChange).toBeUndefined();
+    expect(result.sourceReferences).toContainEqual(
+      expect.objectContaining({
+        inputName: "date",
+        period: previous,
+        rowCount: 1,
+      }),
+    );
+  });
   it("calculates weighted food cost rather than row ratio average", () => {
     const f = fixture();
     const value = calculateKpi(definition("food-cost"), f.sources, f.mappings, {
@@ -466,7 +488,10 @@ describe("mapping and warning rules", () => {
   });
 });
 describe("business templates", () => {
-  const upload = (fields: string[], rows: Record<string, unknown>[]): DataSource => ({
+  const upload = (
+    fields: string[],
+    rows: Record<string, unknown>[],
+  ): DataSource => ({
     id: "upload",
     name: "upload.csv",
     type: "csv",
@@ -492,13 +517,14 @@ describe("business templates", () => {
     }
   });
   it("offers sample data only for restaurant and consulting", () => {
-    expect(BUSINESS_TEMPLATES.filter((t) => isSampleScenario(t.id)).map((t) => t.id)).toEqual([
-      "restaurant",
-      "consulting",
-    ]);
+    expect(
+      BUSINESS_TEMPLATES.filter((t) => isSampleScenario(t.id)).map((t) => t.id),
+    ).toEqual(["restaurant", "consulting"]);
   });
   it("labels the Other template with the typed business type", () => {
-    expect(scenarioLabel({ scenario: "other", businessType: " Bakery " })).toBe("Bakery");
+    expect(scenarioLabel({ scenario: "other", businessType: " Bakery " })).toBe(
+      "Bakery",
+    );
     expect(scenarioLabel({ scenario: "other" })).toBe("Other business");
     expect(scenarioLabel({ scenario: "saas" })).toBe("Software / SaaS");
     expect(scenarioLabel({ scenario: "custom" })).toBe("Custom");
@@ -507,8 +533,18 @@ describe("business templates", () => {
     const source = upload(
       ["Date", "Orders", "Website sessions", "Returned orders"],
       [
-        { Date: "2026-05-01", Orders: 300, "Website sessions": 10000, "Returned orders": 30 },
-        { Date: "2026-06-01", Orders: 400, "Website sessions": 10000, "Returned orders": 20 },
+        {
+          Date: "2026-05-01",
+          Orders: 300,
+          "Website sessions": 10000,
+          "Returned orders": 30,
+        },
+        {
+          Date: "2026-06-01",
+          Orders: 400,
+          "Website sessions": 10000,
+          "Returned orders": 20,
+        },
       ],
     );
     const defs = recommendKpis("ecommerce").filter((k) =>

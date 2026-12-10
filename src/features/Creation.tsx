@@ -23,6 +23,10 @@ import { parseFile, createDataSource } from "../infrastructure/parsers";
 import { Sheet } from "../components/Sheet";
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
+import {
+  playInterfaceSound,
+  prepareInterfaceSound,
+} from "../infrastructure/interfaceSound";
 const steps = ["context", "kpis", "upload", "mapping", "generating"];
 const stepLabels = ["Decision", "KPIs", "Data", "Review"];
 const scenarios: [Scenario, string, string][] = [
@@ -49,6 +53,7 @@ export function Creation() {
   const [custom, setCustom] = useState(false);
   const [search, setSearch] = useState("");
   const [goalError, setGoalError] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState("");
   useEffect(() => {
     if (!draft) {
       patch({ draft: newDraft("custom"), draftStep: 0 });
@@ -84,9 +89,10 @@ export function Creation() {
         patch({
           dashboards: [...state.dashboards.filter((x) => x.id !== d.id), d],
           activeDashboardId: d.id,
-          draft: null,
-          draftStep: 0,
-          editingDashboardId: null,
+          draft: state.pausedSetup?.draft ?? null,
+          draftStep: state.pausedSetup?.draftStep ?? 0,
+          editingDashboardId: state.pausedSetup?.editingDashboardId ?? null,
+          pausedSetup: null,
         });
         navigate(`/dashboards/${d.id}`, { replace: true });
       } catch {
@@ -102,7 +108,12 @@ export function Creation() {
   if (!draft) return null;
   const update = (part: Partial<Draft>) =>
     patch({ draft: { ...draft, ...part } });
-  const close = () => navigate("/");
+  const close = () =>
+    navigate(
+      state.editingDashboardId
+        ? `/dashboards/${state.editingDashboardId}`
+        : "/",
+    );
   const go = (n: number) => {
     patch({ draftStep: n });
     navigate(`/onboarding/${steps[n]}`);
@@ -170,8 +181,10 @@ export function Creation() {
   };
   const upload = async (files: FileList | null) => {
     if (!files) return;
+    if (state.interfaceSounds) prepareInterfaceSound();
     setBusy(true);
     setError("");
+    setUploadNotice("");
     const sources = [...draft.sources];
     const errors: string[] = [];
     for (const file of Array.from(files)) {
@@ -200,11 +213,15 @@ export function Creation() {
       }
     }
     if (sources.length > draft.sources.length) {
+      const added = sources.length - draft.sources.length;
       update({
         sources,
         mappings: mergeMappings(sources, draft.definitions),
         ...(draft.sources.length ? {} : getDefaultRanges(sources)),
       });
+      setUploadNotice(`${added} ${added === 1 ? "source" : "sources"} added.`);
+      if (state.interfaceSounds && errors.length === 0)
+        void playInterfaceSound();
     }
     setError(errors.join(" "));
     setBusy(false);
@@ -384,8 +401,8 @@ export function Creation() {
               />
               <small id="business-type-hint">
                 Optional. For example, “Bakery”, “Hair salon”, or “Logistics”.
-                You start with general KPIs and can add or remove any of them
-                in the next step.
+                You start with general KPIs and can add or remove any of them in
+                the next step.
               </small>
             </label>
           )}
@@ -637,8 +654,8 @@ export function Creation() {
             expectedColumns.length > 0 && (
               <p className="subtitle">
                 Columns that are matched automatically:{" "}
-                {expectedColumns.join(", ")}. Other column names can be
-                matched by hand in the next step.
+                {expectedColumns.join(", ")}. Other column names can be matched
+                by hand in the next step.
               </p>
             )}
           <p className="notice">
@@ -657,7 +674,9 @@ export function Creation() {
               }}
             />
           </label>
-          {busy && <p role="status">Reading and validating files…</p>}
+          <div role="status" aria-atomic="true">
+            {busy ? "Reading and validating files…" : uploadNotice}
+          </div>
           {draft.sources.map((s) => (
             <div key={s.id} className="panel stack">
               <strong>{s.name}</strong>

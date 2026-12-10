@@ -253,29 +253,16 @@ export function calculateKpi(
   );
   if (comparisonPeriod)
     base.sourceReferences.push(
-      ...numericMappings.map((mapping) =>
+      ...[dateMapping, ...numericMappings].map((mapping) =>
         reference(mapping, comparisonPeriod, previous.length),
       ),
     );
-  if (!current.length) {
-    notes.push(
-      "No matching source rows exist in this period. Choose another period or clear the filters.",
-    );
-    return base;
-  }
-  const duplicateRows = new Set<string>();
-  for (const item of current) {
-    const key = JSON.stringify(
-      source.fieldNames.map((field) => item.row[field]),
-    );
-    if (duplicateRows.has(key)) {
-      notes.push(
-        "Identical source rows may be duplicated. Remove duplicates and upload again; no value has been calculated.",
-      );
-      return base;
-    }
-    duplicateRows.add(key);
-  }
+  const hasDuplicates = (items: typeof current) =>
+    new Set(
+      items.map((item) =>
+        JSON.stringify(source.fieldNames.map((field) => item.row[field])),
+      ),
+    ).size !== items.length;
   const aggregate = (
     items: typeof current,
     quiet = false,
@@ -322,17 +309,49 @@ export function calculateKpi(
     }
     return output;
   };
-  const operands = aggregate(current);
-  if (!operands) return base;
-  if (
+  const comparisonDuplicated = hasDuplicates(previous);
+  if (comparisonDuplicated)
+    notes.push(
+      "Comparison-period rows may be duplicated. The comparison and trend are unavailable until the file is corrected.",
+    );
+  const boundedRatio =
     definition.formulaKey === "ratio" &&
-    BOUNDED_NUMERATORS.includes(definition.requiredInputs[0]) &&
-    current.some(
+    BOUNDED_NUMERATORS.includes(definition.requiredInputs[0]);
+  const inconsistentRatio = (items: typeof current) =>
+    boundedRatio &&
+    items.some(
       (item) =>
         parseNumber(item.row[numericMappings[0].sourceField])! >
         parseNumber(item.row[numericMappings[1].sourceField])!,
-    )
+    );
+  const previousOperands = comparisonDuplicated
+    ? undefined
+    : aggregate(previous, true);
+  if (
+    previousOperands &&
+    definition.formulaKey !== "growth" &&
+    !inconsistentRatio(previous) &&
+    !(definition.formulaKey === "ratio" && previousOperands[1] < 0)
   ) {
+    const previousValue = compute(definition.formulaKey, previousOperands);
+    if (previousValue !== undefined && Number.isFinite(previousValue))
+      base.previousValue = previousValue;
+  }
+  if (!current.length) {
+    notes.push(
+      "No matching source rows exist in this period. Choose another period or clear the filters.",
+    );
+    return base;
+  }
+  if (hasDuplicates(current)) {
+    notes.push(
+      "Identical source rows may be duplicated. Remove duplicates and upload again; no value has been calculated.",
+    );
+    return base;
+  }
+  const operands = aggregate(current);
+  if (!operands) return base;
+  if (inconsistentRatio(current)) {
     notes.push(
       "A source row has a numerator greater than its total. Correct the inconsistent row before calculating this ratio.",
     );
@@ -344,11 +363,7 @@ export function calculateKpi(
     );
     return base;
   }
-  if (
-    definition.formulaKey === "ratio" &&
-    BOUNDED_NUMERATORS.includes(definition.requiredInputs[0]) &&
-    operands[0] > operands[1]
-  ) {
+  if (boundedRatio && operands[0] > operands[1]) {
     notes.push(
       "The numerator exceeds its total population or revenue. Confirm matching scopes before calculating this ratio.",
     );
@@ -358,21 +373,7 @@ export function calculateKpi(
     definition.requiredInputs.map((input, index) => [input, operands[index]]),
   );
   let value = compute(definition.formulaKey, operands);
-  const previousKeys = previous.map((item) =>
-    JSON.stringify(source.fieldNames.map((field) => item.row[field])),
-  );
-  const comparisonDuplicated =
-    new Set(previousKeys).size !== previousKeys.length;
-  if (comparisonDuplicated)
-    notes.push(
-      "Comparison-period rows may be duplicated. The comparison and trend are unavailable until the file is corrected.",
-    );
-  const previousOperands = comparisonDuplicated
-    ? undefined
-    : aggregate(previous, true);
-  let previousValue = previousOperands
-    ? compute(definition.formulaKey, previousOperands)
-    : undefined;
+  const previousValue = base.previousValue;
   if (definition.formulaKey === "growth") {
     if (!previousOperands || previousOperands[0] === 0) {
       notes.push(
@@ -385,7 +386,6 @@ export function calculateKpi(
       previous_revenue: previousOperands[0],
     };
     value = ((operands[0] - previousOperands[0]) / previousOperands[0]) * 100;
-    previousValue = undefined; // A third period would be needed to compare two growth rates.
   }
   if (value === undefined || !Number.isFinite(value)) {
     notes.push(
@@ -395,7 +395,6 @@ export function calculateKpi(
   }
   base.value = value;
   base.status = statusFor(value, definition);
-  base.previousValue = previousValue;
   if (definition.target !== undefined) {
     base.variance = value - definition.target;
     base.variancePercent =

@@ -5,6 +5,11 @@ import { formatMetric } from "../domain/calculations";
 import { activeFilters, filterLabel } from "../domain/filters";
 import type { Dashboard } from "../domain/models";
 import { getWarningReview } from "../domain/warningReviews";
+import {
+  comparisonChange,
+  dashboardReview,
+  targetPresentation,
+} from "../domain/dashboardReview";
 
 const shorten = (text: string, max: number) => {
   const clean = text.trim().replace(/\s+/g, " ");
@@ -27,7 +32,8 @@ export function ReviewExport({
 }) {
   const kpis = dashboard.kpiResults.slice(0, 4);
   const priorities = { high: 0, medium: 1, low: 2 };
-  const warnings = dashboard.warnings
+  const { issue, warnings: independentWarnings } = dashboardReview(dashboard);
+  const warnings = independentWarnings
     .map((warning) => ({
       warning,
       review: getWarningReview(dashboard, warning),
@@ -115,19 +121,40 @@ export function ReviewExport({
                 <tr>
                   <th scope="col">KPI</th>
                   <th scope="col">Current</th>
-                  <th scope="col">Previous</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Comparison</th>
+                  <th scope="col">Change</th>
                 </tr>
               </thead>
               <tbody>
-                {kpis.map((kpi) => (
-                  <tr key={kpi.id}>
-                    <th scope="row">{shorten(kpi.name, 56)}</th>
-                    <td>{formatMetric(kpi.value, kpi.unit, true)}</td>
-                    <td>{formatMetric(kpi.previousValue, kpi.unit, true)}</td>
-                    <td>{status[kpi.status]}</td>
-                  </tr>
-                ))}
+                {kpis.map((kpi) => {
+                  const change = comparisonChange(kpi);
+                  return (
+                    <tr key={kpi.id}>
+                      <th scope="row">
+                        {shorten(kpi.name, 56)}
+                        <small>
+                          {targetPresentation(dashboard, kpi).withinTolerance
+                            ? "Within tolerance"
+                            : status[kpi.status]}
+                        </small>
+                      </th>
+                      <td>{formatMetric(kpi.value, kpi.unit)}</td>
+                      <td>{formatMetric(kpi.previousValue, kpi.unit)}</td>
+                      <td>
+                        {change ? (
+                          <>
+                            {change.absolute}
+                            {change.relative && (
+                              <small>{change.relative}</small>
+                            )}
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : (
@@ -142,6 +169,12 @@ export function ReviewExport({
         </section>
         <section>
           <h3>Warnings and follow-ups</h3>
+          {issue && (
+            <p>
+              {issue.count} {issue.count === 1 ? "KPI needs" : "KPIs need"}{" "}
+              {issue.kind === "source" ? "a source." : "confirmed mappings."}
+            </p>
+          )}
           {warnings.length ? (
             <ul>
               {warnings.map(({ warning, review }) => (
@@ -163,11 +196,12 @@ export function ReviewExport({
               ))}
             </ul>
           ) : (
-            <p>No warnings in this view.</p>
+            !issue && <p>No warnings in this view.</p>
           )}
-          {dashboard.warnings.length > warnings.length && (
+          {independentWarnings.length > warnings.length && (
             <small>
-              Showing {warnings.length} of {dashboard.warnings.length} warnings.
+              Showing {warnings.length} of {independentWarnings.length}{" "}
+              warnings.
             </small>
           )}
         </section>

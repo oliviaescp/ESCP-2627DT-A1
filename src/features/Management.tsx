@@ -6,6 +6,8 @@ import type {
   WarningReview,
 } from "../domain/models";
 import { getWarningReview } from "../domain/warningReviews";
+import { dashboardReview } from "../domain/dashboardReview";
+import { playInterfaceSound } from "../infrastructure/interfaceSound";
 import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
@@ -262,10 +264,12 @@ export function SourcesView({
 }
 export function AlertsView({
   dashboards,
+  onRecover,
   onReviewSource,
   onSaveReview,
 }: {
   dashboards: Dashboard[];
+  onRecover: (dashboard: Dashboard, kind: "source" | "mapping") => void;
   onReviewSource: (id: string) => void;
   onSaveReview: (
     dashboard: Dashboard,
@@ -278,8 +282,15 @@ export function AlertsView({
     warningId: string;
   } | null>(null);
   const rank = { high: 0, medium: 1, low: 2 };
-  const warnings = dashboards
-    .flatMap((d) => d.warnings.map((w) => ({ dashboard: d, warning: w })))
+  const reviews = dashboards.map((dashboard) => ({
+    dashboard,
+    ...dashboardReview(dashboard),
+  }));
+  const setupAlerts = reviews.filter(({ issue }) => issue !== null);
+  const warnings = reviews
+    .flatMap(({ dashboard, warnings }) =>
+      warnings.map((warning) => ({ dashboard, warning })),
+    )
     .sort((a, b) => rank[a.warning.priority] - rank[b.warning.priority]);
   const active = warnings.find(
     ({ dashboard, warning }) =>
@@ -296,9 +307,10 @@ export function AlertsView({
         </p>
       </header>
       <p>
-        {warnings.length} warnings across {dashboards.length} saved dashboards.
+        {warnings.length + setupAlerts.length} alerts across {dashboards.length}{" "}
+        saved dashboards.
       </p>
-      {!warnings.length && (
+      {!warnings.length && !setupAlerts.length && (
         <section className="panel">
           <h2>No warnings to review</h2>
           <p>
@@ -306,6 +318,33 @@ export function AlertsView({
             selected targets.
           </p>
         </section>
+      )}
+      {setupAlerts.map(
+        ({ dashboard, issue }) =>
+          issue && (
+            <article className="panel stack" key={dashboard.id}>
+              <Badge>Setup needed</Badge>
+              <h2>
+                {issue.kind === "source"
+                  ? "Add a data source"
+                  : "Review field mappings"}
+              </h2>
+              <p>
+                {dashboard.name} · {issue.count}{" "}
+                {issue.count === 1 ? "KPI needs" : "KPIs need"}{" "}
+                {issue.kind === "source" ? "a source" : "confirmed fields"}.
+              </p>
+              <button
+                className="secondary"
+                onClick={() => onRecover(dashboard, issue.kind)}
+              >
+                {issue.kind === "source"
+                  ? "Add data source"
+                  : "Review mappings"}{" "}
+                <Icon name="arrow" />
+              </button>
+            </article>
+          ),
       )}
       {warnings.map(({ dashboard: d, warning: w }) => (
         <article className="panel stack" key={`${d.id}-${w.id}`}>
@@ -351,11 +390,15 @@ export function AlertsView({
 export function SettingsView({
   theme,
   onTheme,
+  interfaceSounds,
+  onInterfaceSounds,
   onClear,
   storageMessage,
 }: {
   theme: "light" | "dark" | "system";
   onTheme: (value: "light" | "dark" | "system") => void;
+  interfaceSounds: boolean;
+  onInterfaceSounds: (enabled: boolean) => void;
   onClear: () => void;
   storageMessage?: string;
 }) {
@@ -380,6 +423,24 @@ export function SettingsView({
             <option value="dark">Dark</option>
           </select>
         </label>
+      </section>
+      <section className="panel stack">
+        <h2>Sound</h2>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={interfaceSounds}
+            onChange={(event) => onInterfaceSounds(event.target.checked)}
+          />
+          Interface sounds
+        </label>
+        <p>
+          Play a short confirmation when a source imports or a follow-up is
+          saved.
+        </p>
+        <button className="secondary" onClick={() => void playInterfaceSound()}>
+          Preview sound
+        </button>
       </section>
       <section className="panel stack">
         <h2>Workspace storage</h2>

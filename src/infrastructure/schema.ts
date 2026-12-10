@@ -184,8 +184,17 @@ export const workspaceSchema = z.object({
   draftStep: z.number().int().min(0).max(10),
   dashboards: z.array(dashboardSchema).max(100),
   editingDashboardId: id.nullable().default(null),
+  pausedSetup: z
+    .object({
+      draft: draftSchema,
+      draftStep: z.number().int().min(0).max(10),
+      editingDashboardId: id.nullable(),
+    })
+    .nullable()
+    .default(null),
   activeDashboardId: id.nullable(),
   theme: z.enum(["light", "dark", "system"]),
+  interfaceSounds: z.boolean().default(false),
   freshnessDays: z.number().int().min(1).max(3650),
   guideSeen: z.boolean().default(false),
   guideProgress: z

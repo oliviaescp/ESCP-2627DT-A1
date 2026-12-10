@@ -11,6 +11,8 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
+  ReferenceDot,
+  Cell,
 } from "recharts";
 import type {
   Dashboard,
@@ -29,6 +31,15 @@ import { BusinessSummary } from "./BusinessSummary";
 import { DashboardFilters } from "./DashboardFilters";
 import { getWarningReview } from "../domain/warningReviews";
 import { ReviewExport } from "./ReviewExport";
+import {
+  dashboardReview,
+  formatPeriod,
+  samePeriod,
+  targetPresentation,
+} from "../domain/dashboardReview";
+import { activeFilters } from "../domain/filters";
+import { getMonthRanges } from "../domain/sampleScenarios";
+import { PeriodComparison, type EvidencePeriod } from "./PeriodComparison";
 
 const statusNames: Record<string, string> = {
   "on-track": "On track",
@@ -210,6 +221,7 @@ function KpiEvidence({
   onGuideHelp?: () => void;
 }) {
   const def = dashboard.definitions.find((k) => k.id === result.kpiId);
+  const { withinTolerance, difference } = targetPresentation(dashboard, result);
   return (
     <Sheet
       title={result.name}
@@ -234,7 +246,9 @@ function KpiEvidence({
           <div className="kpi-value">
             {formatMetric(result.value, result.unit)}
           </div>
-          <Badge status={result.status}>{statusNames[result.status]}</Badge>
+          <Badge status={withinTolerance ? undefined : result.status}>
+            {withinTolerance ? "Within tolerance" : statusNames[result.status]}
+          </Badge>
         </div>
         <section>
           <h3>Calculation</h3>
@@ -265,10 +279,8 @@ function KpiEvidence({
             {result.trend}
           </p>
           <p>
-            Target: {formatMetric(result.target, result.unit)} · Difference:{" "}
-            {result.variance === undefined
-              ? "Unavailable"
-              : `${result.variance >= 0 ? "+" : ""}${formatMetric(result.variance, result.unit)}`}
+            Target: {formatMetric(result.target, result.unit)}
+            {difference && ` · ${difference}`}
           </p>
           {def && (
             <p>
@@ -301,16 +313,74 @@ function KpiEvidence({
     </Sheet>
   );
 }
+
+function PeriodEvidence({
+  result,
+  scope,
+  onClose,
+  onReviewSource,
+}: {
+  result: KpiResult;
+  scope: EvidencePeriod;
+  onClose: () => void;
+  onReviewSource: (id: string) => void;
+}) {
+  const comparison = scope === "comparison";
+  const range = comparison ? result.comparisonPeriod : result.period;
+  const name = comparison ? "Comparison evidence" : "Reporting evidence";
+  return (
+    <Sheet
+      title={`${result.name} · ${name}`}
+      onClose={onClose}
+      footer={
+        <button className="secondary" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
+      <div className="stack">
+        {range && <p>{formatPeriod(range)}</p>}
+        <p className="kpi-value">
+          {formatMetric(
+            comparison ? result.previousValue : result.value,
+            result.unit,
+          )}
+        </p>
+        <p>
+          <strong>Calculation</strong> {result.formula}
+        </p>
+        <h3>Source evidence</h3>
+        <SourcesEvidence
+          references={result.sourceReferences.filter(
+            (reference) => range && samePeriod(reference.period, range),
+          )}
+          onReviewSource={(id) => {
+            onClose();
+            onReviewSource(id);
+          }}
+        />
+      </div>
+    </Sheet>
+  );
+}
+
 function TrendChart({
   dashboard,
   onUpdate,
+  onEditPeriods,
+  onEvidence,
 }: {
   dashboard: Dashboard;
   onUpdate: (d: Dashboard) => void;
+  onEditPeriods: () => void;
+  onEvidence: (result: KpiResult, period: EvidencePeriod) => void;
 }) {
   const [metricId, setMetricId] = useState("revenue");
+  const [comparing, setComparing] = useState(false);
   const info = useMemo(() => {
-    const defs = dashboard.definitions.filter((d) => !d.custom);
+    const defs = dashboard.definitions.filter(
+      (definition) => definition.requiredInputs.length,
+    );
     const revenue = defs.find(
       (d) => d.id === "revenue" || d.id === "consulting-revenue",
     );
@@ -376,6 +446,26 @@ function TrendChart({
   }, [dashboard, metricId]);
   if (!info) return null;
   const { data, selected, result, range, hasCost } = info;
+  const scopedResult = dashboard.kpiResults.find(
+    (kpi) => kpi.kpiId === selected.id,
+  );
+  const monthRoles = (date: string) => {
+    const monthEnd = getMonthRanges(date).dateRange.end;
+    const overlaps = (period: DateRange) =>
+      date <= period.end && monthEnd >= period.start;
+    return {
+      reporting: overlaps(dashboard.dateRange),
+      comparison: overlaps(dashboard.comparisonPeriod),
+    };
+  };
+  const comparisonInk = (date: string) => {
+    const { reporting, comparison } = monthRoles(date);
+    return reporting
+      ? "var(--accent)"
+      : comparison
+        ? "var(--ink)"
+        : "var(--line)";
+  };
   const common = (
     <>
       <CartesianGrid stroke="var(--line)" vertical={false} />
@@ -413,9 +503,20 @@ function TrendChart({
   );
   return (
     <section className="panel stack trend-panel">
-      <div>
-        <h2>{hasCost ? "Revenue & cost trend" : `${selected.name} trend`}</h2>
-        <p>Monthly values · {rangeLabel(range)}</p>
+      <div className="section-heading trend-heading">
+        <div>
+          <h2>{hasCost ? "Revenue & cost trend" : `${selected.name} trend`}</h2>
+          <p>Monthly values · {rangeLabel(range)}</p>
+        </div>
+        {scopedResult && (
+          <button
+            className="secondary"
+            aria-expanded={comparing}
+            onClick={() => setComparing(!comparing)}
+          >
+            Compare periods <Icon name="chevron" size={14} />
+          </button>
+        )}
       </div>
       <div className="trend-controls">
         <label className="field">
@@ -425,7 +526,7 @@ function TrendChart({
             onChange={(e) => setMetricId(e.target.value)}
           >
             {dashboard.definitions
-              .filter((d) => !d.custom)
+              .filter((definition) => definition.requiredInputs.length)
               .map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -449,6 +550,14 @@ function TrendChart({
           </select>
         </label>
       </div>
+      {comparing && scopedResult && (
+        <PeriodComparison
+          dashboard={dashboard}
+          result={scopedResult}
+          onEditPeriods={onEditPeriods}
+          onEvidence={(period) => onEvidence(scopedResult, period)}
+        />
+      )}
       <p className="legend">
         {selected.name}
         {hasCost &&
@@ -457,6 +566,16 @@ function TrendChart({
             : " · Food cost (amber)")}
         {selected.target !== undefined && " · Target (green)"}
       </p>
+      {comparing && data.length > 0 && (
+        <p className="comparison-legend">
+          <span>
+            <i className="reporting-marker" /> Reporting months
+          </span>
+          <span>
+            <i className="comparison-marker" /> Comparison months
+          </span>
+        </p>
+      )}
       {data.length > 0 ? (
         <div
           style={{ width: "100%", height: 220, minWidth: 0, overflow: "clip" }}
@@ -472,7 +591,12 @@ function TrendChart({
                   dataKey="value"
                   name={selected.name}
                   fill="var(--accent)"
-                />
+                >
+                  {comparing &&
+                    data.map(({ date }) => (
+                      <Cell key={date} fill={comparisonInk(date)} />
+                    ))}
+                </Bar>
                 {hasCost && (
                   <Bar
                     isAnimationActive={false}
@@ -490,11 +614,32 @@ function TrendChart({
                   type="monotone"
                   dataKey="value"
                   name={selected.name}
-                  stroke="var(--accent)"
+                  stroke={comparing ? "var(--muted)" : "var(--accent)"}
                   strokeWidth={2}
                   dot={false}
                   connectNulls={false}
                 />
+                {comparing &&
+                  data.flatMap(({ date, value }) => {
+                    if (value === undefined) return [];
+                    const { reporting, comparison } = monthRoles(date);
+                    return reporting || comparison
+                      ? [
+                          <ReferenceDot
+                            key={date}
+                            x={date}
+                            y={value}
+                            fill={comparisonInk(date)}
+                            stroke={
+                              reporting && comparison
+                                ? "var(--ink)"
+                                : "var(--surface)"
+                            }
+                            r={5}
+                          />,
+                        ]
+                      : [];
+                  })}
                 {hasCost && (
                   <Line
                     isAnimationActive={false}
@@ -516,9 +661,9 @@ function TrendChart({
         </p>
       )}
       <p>
-        Chart uses the available source history, independently of the reporting
-        period above. A target line is meaningful only for matching period
-        lengths.
+        {comparing
+          ? "Highlighted months overlap the selected periods. The comparison uses the exact date ranges above."
+          : "Chart shows the available source history. Targets apply to their configured period length."}
       </p>
       <details>
         <summary>Trend values and data notes</summary>
@@ -545,6 +690,7 @@ function TrendChart({
 export function DashboardView({
   dashboard,
   onEdit,
+  onRecover,
   onUpdate,
   onReviewSource,
   onSaveReview,
@@ -552,6 +698,7 @@ export function DashboardView({
 }: {
   dashboard: Dashboard;
   onEdit?: () => void;
+  onRecover?: (kind: "source" | "mapping") => void;
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
   onSaveReview?: (warning: Warning, review: WarningReview) => void;
@@ -560,6 +707,61 @@ export function DashboardView({
   const [detail, setDetail] = useState<KpiResult | null>(null),
     [warning, setWarning] = useState<Warning | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [periodEvidence, setPeriodEvidence] = useState<{
+    result: KpiResult;
+    period: EvidencePeriod;
+  } | null>(null);
+  const [viewChange, setViewChange] = useState<{
+    before: KpiResult[];
+    id: number;
+  } | null>(null);
+  const { issue, warnings } = dashboardReview(dashboard);
+  const noValues = dashboard.kpiResults.every(
+    (result) => result.value === undefined,
+  );
+  const noRows = dashboard.kpiResults.some((result) =>
+    result.sourceReferences.some(
+      (reference) =>
+        samePeriod(reference.period, result.period) && reference.rowCount === 0,
+    ),
+  );
+  const filtered = activeFilters(dashboard.filters).length > 0;
+  const changed =
+    viewChange && viewChange.before !== dashboard.kpiResults
+      ? new Set(
+          dashboard.kpiResults
+            .filter((result, index) => {
+              const before = viewChange.before[index];
+              return (
+                before &&
+                (before.value !== result.value ||
+                  before.previousValue !== result.previousValue ||
+                  before.status !== result.status)
+              );
+            })
+            .map((result) => result.id),
+        )
+      : null;
+  const applyView = (next: Dashboard) => {
+    setViewChange({
+      before: dashboard.kpiResults,
+      id: (viewChange?.id ?? 0) + 1,
+    });
+    onUpdate(next);
+  };
+  const actions = (
+    <>
+      {onEdit && (
+        <button className="secondary" onClick={onEdit}>
+          <Icon name="edit" /> Edit dashboard
+        </button>
+      )}
+      <button className="secondary" onClick={() => setExportOpen(true)}>
+        <Icon name="download" /> Export review
+      </button>
+    </>
+  );
   const sampleLabel =
     dashboard.sources.length === 0
       ? "No sources"
@@ -568,125 +770,234 @@ export function DashboardView({
         : dashboard.sources.some((s) => s.isSample)
           ? "Mixed sample & local"
           : "Local uploads";
+  const cards = (
+    <div className="kpi-grid">
+      {dashboard.kpiResults.map((k) => {
+        const { withinTolerance, difference } = targetPresentation(
+          dashboard,
+          k,
+        );
+        return (
+          <article className="kpi-card" key={k.id}>
+            {changed?.has(k.id) && (
+              <span
+                className="kpi-update-flash"
+                key={viewChange?.id}
+                aria-hidden="true"
+              />
+            )}
+            <div className="card-top">
+              <h3>{k.name}</h3>
+              <Badge status={withinTolerance ? undefined : k.status}>
+                {withinTolerance ? "Within tolerance" : statusNames[k.status]}
+              </Badge>
+            </div>
+            <div className="kpi-value">
+              {formatMetric(k.value, k.unit, true)}
+            </div>
+            <div className="kpi-meta">
+              <span>Target {formatMetric(k.target, k.unit, true)}</span>
+              <strong className={withinTolerance ? "" : k.status}>
+                {difference ??
+                  (k.value === undefined
+                    ? "No valid result"
+                    : "No comparable target")}
+              </strong>
+              <span>Trend: {k.trend}</span>
+            </div>
+            <button
+              className="card-footer"
+              onClick={() => setDetail(k)}
+              aria-label={`View evidence for ${k.name}`}
+            >
+              View evidence <Icon name="chevron" size={16} />
+            </button>
+          </article>
+        );
+      })}
+    </div>
+  );
   return (
     <div className="stack dashboard-view">
       <header className="dashboard-heading">
         <div>
           <p className="eyebrow">
-{scenarioLabel(dashboard.context)} dashboard
+            {scenarioLabel(dashboard.context)} dashboard
           </p>
           <h1>{dashboard.name}</h1>
           <p className="subtitle">{dashboard.context.goal}</p>
         </div>
-        <div className="actions dashboard-action-row">
-          {onEdit && (
-            <button className="secondary" onClick={onEdit}>
-              <Icon name="edit" /> Edit dashboard
-            </button>
-          )}
-          <button className="secondary" onClick={() => setExportOpen(true)}>
-            <Icon name="download" /> Export review
-          </button>
-        </div>
+        <div className="actions dashboard-action-row">{actions}</div>
+        <details className="dashboard-mobile-actions">
+          <summary className="secondary">
+            More <Icon name="chevron" size={14} />
+          </summary>
+          <div className="dashboard-more-menu">{actions}</div>
+        </details>
       </header>
-      <BusinessSummary
-        dashboard={dashboard}
-        onReviewKpi={setDetail}
-        onReviewWarning={setWarning}
-      />
       <DashboardFilters
         dashboard={dashboard}
-        onUpdate={onUpdate}
+        onUpdate={applyView}
         sourceLabel={sampleLabel}
+        open={filterOpen}
+        onOpenChange={setFilterOpen}
         onGuideHelp={onGuideHelp && (() => onGuideHelp("filters"))}
       />
+      <p className="sr-only" role="status" aria-atomic="true">
+        {changed && (
+          <span key={viewChange?.id}>
+            {formatPeriod(dashboard.dateRange)} applied.{" "}
+            {changed.size
+              ? `${changed.size} ${changed.size === 1 ? "KPI" : "KPIs"} updated.`
+              : "KPI values unchanged."}
+          </span>
+        )}
+      </p>
+      {!noValues && (
+        <BusinessSummary
+          dashboard={dashboard}
+          onReviewKpi={setDetail}
+          onReviewWarning={setWarning}
+        />
+      )}
       <section aria-labelledby="performance-heading">
         <div className="section-heading">
           <h2 id="performance-heading">Key performance</h2>
-          <small>
+          <small className="dashboard-updated">
             Updated {new Date(dashboard.updatedAt).toLocaleString()}
           </small>
         </div>
-        {dashboard.kpiResults.length > 0 &&
-          dashboard.kpiResults.every(
-            (result) => result.value === undefined,
-          ) && (
-            <p className="notice">
-              No KPI values are available for this view. Check the reporting
-              dates, filters, or source mappings. Open a KPI’s evidence to see
-              the specific reason.
+        {noValues && (
+          <div className="panel dashboard-recovery">
+            <h3>
+              {issue?.kind === "source"
+                ? "Add a data source"
+                : issue
+                  ? "Confirm source mappings"
+                  : !dashboard.kpiResults.length
+                    ? "Choose your KPIs"
+                    : noRows
+                      ? "No records for this view"
+                      : "No KPI values yet"}
+            </h3>
+            <p>
+              {issue
+                ? `${issue.count} ${issue.count === 1 ? "KPI needs" : "KPIs need"} ${issue.kind === "source" ? "a source with dates and values." : "confirmed date and value fields from the same source."}`
+                : !dashboard.kpiResults.length
+                  ? "Choose the measures that support this decision."
+                  : noRows
+                    ? filtered
+                      ? "There are no matching records in this reporting period with the current filters."
+                      : "There are no source records in this reporting period."
+                    : "KPI evidence shows which data or calculation needs attention."}
             </p>
-          )}
-        <div className="kpi-grid">
-          {dashboard.kpiResults.map((k) => (
-            <article className="kpi-card" key={k.id}>
-              <div className="card-top">
-                <h3>{k.name}</h3>
-                <Badge status={k.status}>{statusNames[k.status]}</Badge>
-              </div>
-              <div className="kpi-value">
-                {formatMetric(k.value, k.unit, true)}
-              </div>
-              <div className="kpi-meta">
-                <span>Target {formatMetric(k.target, k.unit, true)}</span>
-                <strong className={k.status}>
-                  {k.variance === undefined
-                    ? "No valid result"
-                    : `${k.variance >= 0 ? "+" : ""}${new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(k.variance)}${k.unit === "percentage" ? " pts" : k.unit === "currency" ? " EUR" : ""} vs target`}
-                </strong>
-                <span>Trend: {k.trend}</span>
-              </div>
-              <button
-                className="card-footer"
-                onClick={() => setDetail(k)}
-                aria-label={`View evidence for ${k.name}`}
-              >
-                View evidence <Icon name="chevron" size={16} />
-              </button>
-            </article>
-          ))}
-        </div>
-        {dashboard.kpiResults.length === 0 && (
-          <p className="notice">
-            No KPIs selected. Edit the dashboard to select indicators.
-          </p>
-        )}
-      </section>
-      <div className="dashboard-columns">
-        <TrendChart dashboard={dashboard} onUpdate={onUpdate} />
-        <section className="panel attention-panel">
-          <div className="section-heading">
-            <h2>Needs your attention</h2>
-            <small>
-              {dashboard.warnings.length}{" "}
-              {dashboard.warnings.length === 1 ? "warning" : "warnings"}
-            </small>
+            <div className="actions">
+              {issue && onRecover ? (
+                <button
+                  className="primary"
+                  onClick={() => onRecover(issue.kind)}
+                >
+                  {issue.kind === "source"
+                    ? "Upload a source"
+                    : "Review mappings"}
+                </button>
+              ) : !dashboard.kpiResults.length && onEdit ? (
+                <button className="primary" onClick={onEdit}>
+                  Choose KPIs
+                </button>
+              ) : noRows ? (
+                <>
+                  {filtered && (
+                    <button
+                      className="primary"
+                      onClick={() => applyView({ ...dashboard, filters: {} })}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                  <button
+                    className={filtered ? "secondary" : "primary"}
+                    onClick={() => setFilterOpen(true)}
+                  >
+                    Adjust dates
+                  </button>
+                </>
+              ) : (
+                dashboard.kpiResults.length > 0 && (
+                  <button
+                    className="primary"
+                    onClick={() => setDetail(dashboard.kpiResults[0])}
+                  >
+                    Open KPI evidence
+                  </button>
+                )
+              )}
+            </div>
           </div>
-          {dashboard.warnings.map((w) => (
-            <button
-              key={w.id}
-              className="warning-row"
-              onClick={() => setWarning(w)}
-            >
-              <span
-                className={`warning-icon ${w.priority === "high" ? "high" : "medium"}`}
-              >
-                <Icon name="warning" />
-              </span>
-              <span className="warning-copy">
-                <strong>{w.title}</strong>
-                <small>
-                  {w.priority} priority · {w.changedValues[0] ?? w.ruleKey}
-                  {getWarningReview(dashboard, w)?.reviewedAt && " · Reviewed"}
-                </small>
-              </span>
-              <Icon name="chevron" />
-            </button>
+        )}
+        {dashboard.kpiResults.length > 0 &&
+          (noValues ? (
+            <details className="pending-kpis">
+              <summary>Show KPI details</summary>
+              {cards}
+            </details>
+          ) : (
+            cards
           ))}
-          {!dashboard.warnings.length && (
-            <p>No rule-based warnings in this reporting period.</p>
-          )}
-        </section>
+      </section>
+      <div
+        className={
+          issue || (noValues && !warnings.length)
+            ? "stack"
+            : "dashboard-columns"
+        }
+      >
+        {!issue && (
+          <TrendChart
+            dashboard={dashboard}
+            onUpdate={onUpdate}
+            onEditPeriods={() => setFilterOpen(true)}
+            onEvidence={(result, period) =>
+              setPeriodEvidence({ result, period })
+            }
+          />
+        )}
+        {(!noValues || warnings.length > 0) && (
+          <section className="panel attention-panel">
+            <div className="section-heading">
+              <h2>Needs your attention</h2>
+              <small>
+                {warnings.length}{" "}
+                {warnings.length === 1 ? "warning" : "warnings"}
+              </small>
+            </div>
+            {warnings.map((w) => (
+              <button
+                key={w.id}
+                className="warning-row"
+                onClick={() => setWarning(w)}
+              >
+                <span
+                  className={`warning-icon ${w.priority === "high" ? "high" : "medium"}`}
+                >
+                  <Icon name="warning" />
+                </span>
+                <span className="warning-copy">
+                  <strong>{w.title}</strong>
+                  <small>
+                    {w.priority} priority · {w.changedValues[0] ?? w.ruleKey}
+                    {getWarningReview(dashboard, w)?.reviewedAt &&
+                      " · Reviewed"}
+                  </small>
+                </span>
+                <Icon name="chevron" />
+              </button>
+            ))}
+            {!warnings.length && (
+              <p>No rule-based warnings in this reporting period.</p>
+            )}
+          </section>
+        )}
       </div>
       {dashboard.assumptions.length > 0 && (
         <details className="panel">
@@ -718,6 +1029,14 @@ export function DashboardView({
           onSaveReview={
             onSaveReview && ((review) => onSaveReview(warning, review))
           }
+        />
+      )}
+      {periodEvidence && (
+        <PeriodEvidence
+          result={periodEvidence.result}
+          scope={periodEvidence.period}
+          onClose={() => setPeriodEvidence(null)}
+          onReviewSource={onReviewSource}
         />
       )}
       {exportOpen && (

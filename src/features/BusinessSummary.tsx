@@ -63,17 +63,11 @@ export function BusinessSummary({
         </div>
         {sample && <Badge>Sample data</Badge>}
       </div>
-      <div className="business-summary-copy" aria-live="polite">
+      <div className="business-summary-copy">
         {lead ? (
           <>
-            <p className="business-summary-lead">
-              <strong>
-                {lead.name} was {formatMetric(lead.value, lead.unit, true)}
-              </strong>
-              {comparisonPhrase(lead)}.
-            </p>
             {review ? (
-              <p>
+              <p className="business-summary-lead">
                 <strong>
                   {review.name}{" "}
                   {review.status === "critical"
@@ -86,14 +80,26 @@ export function BusinessSummary({
                 {otherFlagged > 0 &&
                   ` ${otherFlagged} other ${otherFlagged === 1 ? "KPI is" : "KPIs are"} also flagged.`}
               </p>
-            ) : (
+            ) : null}
+            <p
+              className={
+                review
+                  ? "summary-note summary-lead-metric"
+                  : "business-summary-lead"
+              }
+            >
+              <strong>
+                {lead.name} was {formatMetric(lead.value, lead.unit, true)}
+              </strong>
+              {comparisonPhrase(lead)}.
+            </p>
+            {!review &&
               available.some((result) => result.target !== undefined) && (
-                <p>
+                <p className="summary-note">
                   All available KPIs with targets are within their alert
                   thresholds.
                 </p>
-              )
-            )}
+              )}
             {missing > 0 && (
               <p className="summary-note">
                 {missing} {missing === 1 ? "KPI is" : "KPIs are"} unavailable in
