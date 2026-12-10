@@ -7,7 +7,15 @@ import type {
 } from "../domain/models";
 import { getWarningReview } from "../domain/warningReviews";
 import { dashboardReview, formatPeriod } from "../domain/dashboardReview";
-import { playInterfaceSound } from "../infrastructure/interfaceSound";
+import {
+  playInterfaceSound,
+  prepareInterfaceSound,
+} from "../infrastructure/interfaceSound";
+import {
+  openImport,
+  type OpenWorkbook,
+  type ParsedFile,
+} from "../infrastructure/parsers";
 import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
@@ -146,12 +154,14 @@ export function SourcesView({
   onDelete,
   onReplace,
   freshnessDays,
+  interfaceSounds,
 }: {
   sources: DataSource[];
   onCreate: () => void;
   onDelete: (id: string) => void;
-  onReplace: (id: string, file: File) => Promise<void>;
+  onReplace: (id: string, file: ParsedFile) => void;
   freshnessDays: number;
+  interfaceSounds: boolean;
 }) {
   const [selected, setSelected] = useState<DataSource | null>(null),
     [deleting, setDeleting] = useState<DataSource | null>(null),
@@ -159,11 +169,35 @@ export function SourcesView({
       null,
     ),
     [busy, setBusy] = useState<string | null>(null);
+  const [replacement, setReplacement] = useState<{
+    sourceId: string;
+    name: string;
+    workbook: OpenWorkbook;
+    sheet: string;
+  } | null>(null);
   async function replace(source: DataSource, file: File) {
+    if (interfaceSounds) prepareInterfaceSound();
     setBusy(source.id);
     setError(null);
     try {
-      await onReplace(source.id, file);
+      const opened = await openImport(file);
+      if ("readSheet" in opened) {
+        if (opened.sheets.length === 1)
+          onReplace(source.id, opened.readSheet());
+        else
+          setReplacement({
+            sourceId: source.id,
+            name: file.name,
+            workbook: opened,
+            sheet:
+              source.selectedSheet &&
+              opened.sheets.includes(source.selectedSheet)
+                ? source.selectedSheet
+                : opened.sheets[0],
+          });
+      } else {
+        onReplace(source.id, opened);
+      }
     } catch (e) {
       setError({
         sourceId: source.id,
@@ -255,7 +289,7 @@ export function SourcesView({
             {busy === s.id && (
               <p role="status">Reading and validating the replacement…</p>
             )}
-            {error?.sourceId === s.id && (
+            {error?.sourceId === s.id && !replacement && (
               <p role="alert" className="error">
                 {error.message}
               </p>
@@ -273,6 +307,77 @@ export function SourcesView({
           onClose={() => setSelected(null)}
         />
       )}{" "}
+      {replacement && (
+        <Sheet
+          title="Choose a replacement worksheet"
+          onClose={() => {
+            setReplacement(null);
+            setError(null);
+          }}
+          footer={
+            <div className="actions">
+              <button
+                className="secondary"
+                onClick={() => {
+                  setReplacement(null);
+                  setError(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  try {
+                    onReplace(
+                      replacement.sourceId,
+                      replacement.workbook.readSheet(replacement.sheet),
+                    );
+                    setReplacement(null);
+                    setError(null);
+                  } catch (problem) {
+                    setError({
+                      sourceId: replacement.sourceId,
+                      message:
+                        problem instanceof Error
+                          ? problem.message
+                          : "The worksheet could not be read.",
+                    });
+                  }
+                }}
+              >
+                Replace with selected sheet
+              </button>
+            </div>
+          }
+        >
+          <div className="stack">
+            <p>
+              Choose which rows to import from{" "}
+              <strong>{replacement.name}</strong>.
+            </p>
+            <label className="field">
+              Replacement worksheet
+              <select
+                value={replacement.sheet}
+                onChange={(event) => {
+                  setReplacement({ ...replacement, sheet: event.target.value });
+                  setError(null);
+                }}
+              >
+                {replacement.workbook.sheets.map((sheet) => (
+                  <option key={sheet}>{sheet}</option>
+                ))}
+              </select>
+            </label>
+            {error && (
+              <p className="error" role="alert">
+                {error.message}
+              </p>
+            )}
+          </div>
+        </Sheet>
+      )}
       {deleting && (
         <Sheet
           title="Delete this source?"

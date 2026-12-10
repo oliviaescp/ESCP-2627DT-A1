@@ -28,7 +28,7 @@ import type {
   WarningReview,
 } from "../domain/models";
 import { getWarningReview, warningReviewKey } from "../domain/warningReviews";
-import { parseFile, createDataSource } from "../infrastructure/parsers";
+import { createDataSource, type ParsedFile } from "../infrastructure/parsers";
 import { Overview } from "../features/Overview";
 import { GuideHelp, QuickGuide } from "../features/QuickGuide";
 import { DashboardView } from "../features/DashboardView";
@@ -41,10 +41,7 @@ import {
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { dashboardReview } from "../domain/dashboardReview";
-import {
-  playInterfaceSound,
-  prepareInterfaceSound,
-} from "../infrastructure/interfaceSound";
+import { playInterfaceSound } from "../infrastructure/interfaceSound";
 
 const Creation = lazy(() => import("../features/Creation"));
 export default function App() {
@@ -221,9 +218,7 @@ export default function App() {
       "Source removed from all dashboards. Dependent KPIs now show unavailable until remapped.",
     );
   };
-  const replace = async (id: string, file: File) => {
-    if (state.interfaceSounds) prepareInterfaceSound();
-    const parsed = await parseFile(file);
+  const replace = (id: string, parsed: ParsedFile) => {
     const replacement = createDataSource(parsed, id);
     const modify = (draft: Draft) => replaceSource(draft, replacement);
     patch((latest) => ({
@@ -429,6 +424,7 @@ export default function App() {
                 onDelete={deleteSource}
                 onReplace={replace}
                 freshnessDays={state.freshnessDays}
+                interfaceSounds={state.interfaceSounds}
               />
             }
           />

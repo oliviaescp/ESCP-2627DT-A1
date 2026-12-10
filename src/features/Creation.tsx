@@ -385,6 +385,18 @@ export default function Creation() {
     ),
   ];
   const advancedDates = index === 3 && !!error && /periods/.test(error);
+  const sourcePeriods = draft.sources.flatMap(({ period }) =>
+    period ? [period] : [],
+  );
+  const outsideSourceDates =
+    validRange(draft.dateRange) &&
+    sourcePeriods.length > 0 &&
+    sourcePeriods.length === draft.sources.length &&
+    !sourcePeriods.some(
+      (period) =>
+        period.start <= draft.dateRange.end &&
+        draft.dateRange.start <= period.end,
+    );
   return (
     <>
       <Sheet
@@ -947,6 +959,17 @@ export default function Creation() {
                 </p>
               )}
             </div>
+            {outsideSourceDates && (
+              <div className="notice">
+                <p>No source records fall in the current reporting period.</p>
+                <button
+                  className="secondary"
+                  onClick={() => update(getDefaultRanges(draft.sources))}
+                >
+                  Use latest source month
+                </button>
+              </div>
+            )}
             <details
               className="setup-advanced"
               open={advancedDates || undefined}
@@ -959,7 +982,7 @@ export default function Creation() {
                   </small>
                 )}
               </summary>
-              {draft.sources.some((source) => source.period) && (
+              {sourcePeriods.length > 0 && !outsideSourceDates && (
                 <button
                   className="text-button"
                   onClick={() => update(getDefaultRanges(draft.sources))}

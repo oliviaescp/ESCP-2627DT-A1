@@ -1056,6 +1056,41 @@ test("template downloads and worksheet choices feed the existing dashboard workf
     .getByRole("button", { name: "View evidence for Monthly revenue" })
     .click();
   await expect(page.getByRole("dialog")).toContainText("Second");
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  const replacement = page.getByLabel("Replace with CSV or XLSX");
+  const workbook = path.resolve("src/infrastructure/fixtures/two-sheets.xlsx");
+  await replacement.setInputFiles(workbook);
+  const picker = page.getByRole("dialog", {
+    name: "Choose a replacement worksheet",
+  });
+  const sheet = picker.getByRole("combobox", { name: "Replacement worksheet" });
+  await expect(sheet).toHaveValue("Second");
+  await sheet.selectOption("First");
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await replacement.setInputFiles(workbook);
+  await expect(sheet).toHaveValue("Second");
+  await sheet.selectOption("First");
+  await picker
+    .getByRole("button", { name: "Replace with selected sheet" })
+    .click();
+  await page.getByRole("link", { name: /Alerts/ }).click();
+  await page
+    .getByRole("button", { name: "Review mappings", exact: true })
+    .click();
+  await expect(
+    page.getByText("No source records fall in the current reporting period.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Use latest source month", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm fields and generate", exact: true })
+    .click();
+  await expect(revenue).toContainText("€10");
 });
 
 test("a downloaded backup restores a dashboard and rejects the wrong file", async ({

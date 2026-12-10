@@ -90,7 +90,7 @@ On Overview, choose **Create custom dashboard** to start with empty fields, or c
 
 - CSV and XLSX only; legacy XLS is rejected.
 - Maximum 2 MB per file, 5,000 parsed data rows per file, five sources per dashboard. XLSX archives also have a maximum 20 MB declared expanded size and 1,000 entries; encrypted, multipart, and ZIP64 archives are rejected. These bounds are prototype safeguards, not a production hostile-file sandbox.
-- CSV parsing uses Papa Parse. XLSX parsing uses `read-excel-file`. Both run locally. During setup, choose a worksheet for each workbook. The source stores the chosen sheet's rows.
+- CSV parsing uses Papa Parse. XLSX parsing uses `read-excel-file`. Both run locally. Choose a worksheet when adding or replacing a workbook. The source stores the chosen sheet's rows.
 - Use unambiguous decimal numbers and ISO dates (`YYYY-MM-DD` or `YYYY-MM`). Ambiguous formatting is preserved and flagged, not guessed or replaced with zero.
 - Parsed rows, source metadata, mappings, draft setup, dashboards, and theme are stored under the versioned `daishi.workspace.v1` localStorage key. Original file bytes are not retained.
 - Browser storage is small and may be blocked, evicted, or cleared. Quota/write failures leave changes in memory and retain the previous saved workspace. A visible message explains recovery. Keep the tab open until the saved status appears.
