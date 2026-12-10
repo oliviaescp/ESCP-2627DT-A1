@@ -959,3 +959,199 @@ test("storage quota errors remain visible and do not prevent in-memory work", as
     await page.evaluate(() => localStorage.getItem("daishi.workspace.v1")),
   ).toBeNull();
 });
+
+test("manual dates set the first reporting month and replaced columns are suggested again", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await start(page);
+  const file = (name: string, csv: string) => ({
+    name,
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
+  await page
+    .getByLabel("Choose CSV or XLSX files")
+    .setInputFiles(
+      file("ledger.csv", "ledger_day,sales\n2026-07,4000\n2026-08,5000"),
+    );
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByRole("combobox", {
+      name: "Source field for Monthly revenue / date",
+      exact: true,
+    })
+    .selectOption({ label: "ledger.csv → ledger_day" });
+  await page
+    .getByRole("button", { name: "Confirm fields and generate", exact: true })
+    .click();
+  const revenue = page
+    .locator(".kpi-card")
+    .filter({ hasText: "Monthly revenue" });
+  await expect(revenue).toContainText("€5K");
+  await expect(
+    page.getByRole("region", { name: "Dashboard view settings" }),
+  ).toContainText("Aug 2026");
+
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  await page
+    .getByLabel("Replace with CSV or XLSX")
+    .setInputFiles(
+      file(
+        "revised.csv",
+        "reporting_period,turnover\n2026-07,6000\n2026-08,7000",
+      ),
+    );
+  await expect(
+    page.getByText("Source replaced.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: /Alerts/ }).click();
+  await page
+    .getByRole("button", { name: "Review mappings", exact: true })
+    .click();
+  await expect(
+    page.getByRole("combobox", {
+      name: "Source field for Monthly revenue / revenue",
+      exact: true,
+    }),
+  ).toHaveValue(/::turnover$/);
+  await page
+    .getByRole("button", { name: "Confirm fields and generate", exact: true })
+    .click();
+  await expect(revenue).toContainText("€7K");
+});
+
+test("template downloads and worksheet choices feed the existing dashboard workflow", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await start(page);
+  await page
+    .getByText("CSV template and column names", { exact: true })
+    .click();
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV template" }).click();
+  expect((await downloaded).suggestedFilename()).toBe(
+    "daishi-kpi-template.csv",
+  );
+  await page
+    .getByLabel("Choose CSV or XLSX files")
+    .setInputFiles(path.resolve("src/infrastructure/fixtures/two-sheets.xlsx"));
+  await page
+    .getByRole("combobox", { name: "Worksheet to import" })
+    .selectOption("Second");
+  await page.getByRole("button", { name: "Add worksheet" }).click();
+  await expect(
+    page.getByText("Saved worksheet: Second.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Confirm fields and generate", exact: true })
+    .click();
+  const revenue = page
+    .locator(".kpi-card")
+    .filter({ hasText: "Monthly revenue" });
+  await expect(revenue).toContainText("€20");
+  await revenue
+    .getByRole("button", { name: "View evidence for Monthly revenue" })
+    .click();
+  await expect(page.getByRole("dialog")).toContainText("Second");
+});
+
+test("a downloaded backup restores a dashboard and rejects the wrong file", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Consulting sample", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Northstar Consulting", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const downloaded = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download backup", exact: true })
+    .click();
+  const backupPath = await (await downloaded).path();
+  const restore = page.getByLabel("Restore backup", { exact: true });
+  await restore.setInputFiles({
+    name: "other.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "not a supported dAIshi workspace backup",
+  );
+  await page
+    .getByRole("button", { name: "Clear local workspace", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Delete all local data", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await restore.setInputFiles({
+    name: "daishi-backup.json",
+    mimeType: "application/json",
+    buffer: await (await import("node:fs/promises")).readFile(backupPath),
+  });
+  const confirmation = page.getByRole("dialog", {
+    name: "Restore this workspace?",
+  });
+  await expect(confirmation).toContainText("contains 1 dashboard");
+  await confirmation
+    .getByRole("button", { name: "Replace local workspace" })
+    .click();
+  await expect(
+    page.getByText("Workspace restored and saved on this browser.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Open dashboard", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Northstar Consulting", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".kpi-card").first()).toContainText("€109K");
+});
+
+test("discarding edits preserves the saved dashboard and releases the nested dialog lock", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Consulting sample", exact: true })
+    .click();
+  await page.locator(".dashboard-mobile-actions summary").click();
+  await page
+    .getByRole("button", { name: "Edit dashboard", exact: true })
+    .click();
+  const setup = page.getByRole("dialog", { name: "Start with a decision" });
+  await setup
+    .getByLabel("Company or project", { exact: true })
+    .fill("Abandoned changes");
+  await setup
+    .getByRole("button", { name: "Discard changes", exact: true })
+    .click();
+  const confirmation = page.getByRole("dialog", {
+    name: "Discard these changes?",
+  });
+  await confirmation
+    .getByRole("button", { name: "Discard changes", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Northstar Consulting", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.body.style.overflow))
+    .toBe("");
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Create custom dashboard", exact: true }),
+  ).toBeVisible();
+});

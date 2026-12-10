@@ -34,7 +34,7 @@ It has four practical advantages:
 - uploaded files remain in the user’s browser instead of being sent to a service;
 - the complete product flow can be demonstrated with sample data.
 
-The trade-off is intentional: dashboards are available only in the same browser on the same device. The prototype must clearly communicate this limitation.
+The workspace is saved in the current browser. Users can move it to another browser with a validated JSON backup. Files and dashboards stay local throughout backup and restore.
 
 ### Why phone first
 

@@ -74,6 +74,7 @@ export function targetPresentation(dashboard: Dashboard, result: KpiResult) {
     variance !== undefined &&
     (definition?.direction === "lower-is-better" ? variance > 0 : variance < 0);
   return {
+    noTarget: result.value !== undefined && result.target === undefined,
     withinTolerance: adverse && result.status === "on-track",
     difference:
       variance === undefined
@@ -89,9 +90,13 @@ export function comparisonChange(result: KpiResult) {
   if (delta === undefined || !Number.isFinite(delta)) return null;
   const sign = delta < 0 ? "−" : delta > 0 ? "+" : "";
   const absolute = `${sign}${unit === "percentage" ? `${formatMetric(Math.abs(delta), "number")} pts` : formatMetric(Math.abs(delta), unit)}`;
+  const percent =
+    previousValue && previousValue > 0
+      ? Math.abs(delta / previousValue) * 100
+      : NaN;
   const relative =
-    unit !== "percentage" && previousValue !== undefined && previousValue > 0
-      ? `${sign}${formatMetric(Math.abs(delta / previousValue) * 100, "percentage")}`
+    unit !== "percentage" && Number.isFinite(percent)
+      ? `${sign}${formatMetric(percent, "percentage")}`
       : null;
   return { absolute, relative };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
   NavLink,
   Navigate,
@@ -15,6 +15,7 @@ import {
   confirmFields,
   newDraft,
   removeSource,
+  replaceSource,
   withSampleData,
 } from "./workflow";
 import type {
@@ -27,7 +28,6 @@ import type {
 } from "../domain/models";
 import { getWarningReview, warningReviewKey } from "../domain/warningReviews";
 import { parseFile, createDataSource } from "../infrastructure/parsers";
-import { Creation } from "../features/Creation";
 import { Overview } from "../features/Overview";
 import { GuideHelp, QuickGuide } from "../features/QuickGuide";
 import { DashboardView } from "../features/DashboardView";
@@ -44,6 +44,8 @@ import {
   playInterfaceSound,
   prepareInterfaceSound,
 } from "../infrastructure/interfaceSound";
+
+const Creation = lazy(() => import("../features/Creation"));
 export default function App() {
   const { state, patch, persistPatch, storageMessage, clear, blocked } =
     useWorkspace();
@@ -81,7 +83,11 @@ export default function App() {
       window.removeEventListener("offline", changed);
     };
   }, []);
-  const sources = allSources(state.dashboards, state.draft);
+  const sources = allSources(
+    state.dashboards,
+    state.draft,
+    state.pausedSetup?.draft,
+  );
   const source = sources.find((s) => s.id === sourceId);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
@@ -191,17 +197,24 @@ export default function App() {
     navigate(`/onboarding/${step}`);
   };
   const deleteSource = (id: string) => {
-    patch({
-      dashboards: state.dashboards.map((d) => {
-        const changed = removeSource(d, id);
-        return buildDashboard(changed, d.name, d, state.freshnessDays);
+    patch((latest) => ({
+      dashboards: latest.dashboards.map((dashboard) => {
+        const changed = removeSource(dashboard, id);
+        return changed === dashboard
+          ? dashboard
+          : buildDashboard(
+              changed,
+              dashboard.name,
+              dashboard,
+              latest.freshnessDays,
+            );
       }),
-      draft: state.draft ? removeSource(state.draft, id) : null,
-      pausedSetup: state.pausedSetup && {
-        ...state.pausedSetup,
-        draft: removeSource(state.pausedSetup.draft, id),
+      draft: latest.draft ? removeSource(latest.draft, id) : null,
+      pausedSetup: latest.pausedSetup && {
+        ...latest.pausedSetup,
+        draft: removeSource(latest.pausedSetup.draft, id),
       },
-    });
+    }));
     setSourceId(null);
     setNotice(
       "Source removed from all dashboards. Dependent KPIs now show unavailable until remapped.",
@@ -211,23 +224,25 @@ export default function App() {
     if (state.interfaceSounds) prepareInterfaceSound();
     const parsed = await parseFile(file);
     const replacement = createDataSource(parsed, id);
-    const modify = (d: Draft): Draft => ({
-      ...d,
-      sources: d.sources.map((s) => (s.id === id ? replacement : s)),
-      mappings: d.mappings.map((m) =>
-        m.sourceId === id ? { ...m, status: "suggested" as const } : m,
-      ),
-    });
-    patch({
-      dashboards: state.dashboards.map((d) =>
-        buildDashboard(modify(d), d.name, d, state.freshnessDays),
-      ),
-      draft: state.draft ? modify(state.draft) : null,
-      pausedSetup: state.pausedSetup && {
-        ...state.pausedSetup,
-        draft: modify(state.pausedSetup.draft),
+    const modify = (draft: Draft) => replaceSource(draft, replacement);
+    patch((latest) => ({
+      dashboards: latest.dashboards.map((dashboard) => {
+        const changed = modify(dashboard);
+        return changed === dashboard
+          ? dashboard
+          : buildDashboard(
+              changed,
+              dashboard.name,
+              dashboard,
+              latest.freshnessDays,
+            );
+      }),
+      draft: latest.draft ? modify(latest.draft) : null,
+      pausedSetup: latest.pausedSetup && {
+        ...latest.pausedSetup,
+        draft: modify(latest.pausedSetup.draft),
       },
-    });
+    }));
     setNotice(
       "Source replaced. Its mappings require confirmation; edit the dashboard to review them.",
     );
@@ -389,7 +404,20 @@ export default function App() {
             path="/dashboards/:dashboardId/edit"
             element={<Navigate to="/" replace />}
           />
-          <Route path="/onboarding/:step" element={<Creation />} />
+          <Route
+            path="/onboarding/:step"
+            element={
+              <Suspense
+                fallback={
+                  <p className="panel" role="status">
+                    Opening dashboard setup…
+                  </p>
+                }
+              >
+                <Creation />
+              </Suspense>
+            }
+          />
           <Route
             path="/sources"
             element={
@@ -426,8 +454,7 @@ export default function App() {
                   }
                   onTheme={(theme) => patch({ theme })}
                   onClear={() => {
-                    clear();
-                    navigate("/");
+                    if (clear()) navigate("/");
                   }}
                   storageMessage={storageMessage}
                 />
@@ -489,6 +516,14 @@ export default function App() {
               onClick={() => {
                 patch({
                   dashboards: state.dashboards.filter((d) => d.id !== deleteId),
+                  editingDashboardId:
+                    state.editingDashboardId === deleteId
+                      ? null
+                      : state.editingDashboardId,
+                  pausedSetup:
+                    state.pausedSetup?.editingDashboardId === deleteId
+                      ? { ...state.pausedSetup, editingDashboardId: null }
+                      : state.pausedSetup,
                   activeDashboardId:
                     state.activeDashboardId === deleteId
                       ? null

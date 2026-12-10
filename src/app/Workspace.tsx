@@ -14,7 +14,11 @@ import {
   clearWorkspace,
 } from "../infrastructure/persistence";
 import { workspaceSchema } from "../infrastructure/schema";
-import { buildDashboard, refreshSampleSources } from "./workflow";
+import {
+  buildDashboard,
+  refreshSampleSources,
+  withMappedSourceDates,
+} from "./workflow";
 export type Workspace = {
   draft: Draft | null;
   draftStep: number;
@@ -45,16 +49,24 @@ const empty: Workspace = {
   guideSeen: false,
   guideProgress: null,
 };
-type Action = { type: "patch"; patch: Partial<Workspace> } | { type: "reset" };
+type WorkspaceUpdate =
+  Partial<Workspace> | ((state: Workspace) => Partial<Workspace>);
+type Action =
+  | { type: "patch"; update: WorkspaceUpdate }
+  | { type: "replace"; state: Workspace };
 function workspaceReducer(state: Workspace, action: Action): Workspace {
-  return action.type === "reset" ? { ...empty } : { ...state, ...action.patch };
+  if (action.type === "replace") return action.state;
+  const changes =
+    typeof action.update === "function" ? action.update(state) : action.update;
+  return Object.keys(changes).length ? { ...state, ...changes } : state;
 }
 const Context = createContext<null | {
   state: Workspace;
-  patch: (patch: Partial<Workspace>) => void;
+  patch: (update: WorkspaceUpdate) => void;
   persistPatch: (patch: Partial<Workspace>) => boolean;
+  restore: (state: Workspace) => string | undefined;
   storageMessage: string;
-  clear: () => void;
+  clear: () => boolean;
   blocked: boolean;
 }>(null);
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -67,13 +79,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (saved) {
       result.workspace = {
         ...saved,
-        draft: saved.draft && refreshSampleSources(saved.draft),
+        draft:
+          saved.draft &&
+          withMappedSourceDates(refreshSampleSources(saved.draft)),
         pausedSetup: saved.pausedSetup && {
           ...saved.pausedSetup,
-          draft: refreshSampleSources(saved.pausedSetup.draft),
+          draft: withMappedSourceDates(
+            refreshSampleSources(saved.pausedSetup.draft),
+          ),
         },
         dashboards: saved.dashboards.map((dashboard) => {
-          const updated = refreshSampleSources(dashboard);
+          const updated = withMappedSourceDates(
+            refreshSampleSources(dashboard),
+          );
           return updated === dashboard
             ? dashboard
             : buildDashboard(
@@ -92,12 +110,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     loaded.current.workspace ?? empty,
   );
   const [blocked, setBlocked] = useState(loaded.current.blocked);
-  const [storageMessage, setMessage] = useState(loaded.current.message ?? "");
+  const [storageMessage, setMessage] = useState(
+    loaded.current.message ??
+      (loaded.current.workspace ? "Saved on this browser." : ""),
+  );
   const current = useRef(state);
+  const lastSavedState = useRef(state);
+  const savedRevision = useRef(loaded.current.revision ?? null);
   current.current = state;
   const persist = (workspace: Workspace) => {
     if (blocked) return false;
-    const result = saveWorkspace(workspace, workspaceSchema);
+    const result = saveWorkspace(workspace, workspaceSchema, undefined, {
+      expectedRevision: savedRevision.current,
+    });
+    if (result.ok) {
+      savedRevision.current = result.revision ?? null;
+      lastSavedState.current = workspace;
+    }
     setMessage(
       result.ok
         ? "Saved on this browser."
@@ -109,7 +138,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (blocked) return;
     const save = () => {
-      persist(current.current);
+      if (current.current !== lastSavedState.current) persist(current.current);
     };
     const timer = setTimeout(save, 300);
     window.addEventListener("pagehide", save);
@@ -125,20 +154,39 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         result.message ??
           "Could not delete browser data. Try browser site settings.",
       );
-      return;
+      return false;
     }
     setBlocked(false);
-    dispatch({ type: "reset" });
+    savedRevision.current = null;
+    lastSavedState.current = empty;
+    dispatch({ type: "replace", state: empty });
     setMessage("Local workspace deleted.");
+    return true;
   };
   return (
     <Context.Provider
       value={{
         state,
-        patch: (patch) => dispatch({ type: "patch", patch }),
+        patch: (update) => dispatch({ type: "patch", update }),
         persistPatch: (patch) => {
-          dispatch({ type: "patch", patch });
-          return persist({ ...current.current, ...patch });
+          const next = { ...current.current, ...patch };
+          dispatch({ type: "replace", state: next });
+          return persist(next);
+        },
+        restore: (workspace) => {
+          const result = saveWorkspace(workspace, workspaceSchema, undefined, {
+            restoreBackup: true,
+          });
+          if (!result.ok)
+            return (
+              result.message ??
+              "The workspace could not be restored. Your previous data is unchanged."
+            );
+          savedRevision.current = result.revision ?? null;
+          lastSavedState.current = workspace;
+          dispatch({ type: "replace", state: workspace });
+          setBlocked(false);
+          setMessage("Workspace restored and saved on this browser.");
         },
         storageMessage,
         clear,

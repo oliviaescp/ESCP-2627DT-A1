@@ -4,6 +4,8 @@ import {
   clearWorkspace,
   loadWorkspace,
   saveWorkspace,
+  readWorkspaceBackup,
+  writeWorkspaceBackup,
   WORKSPACE_KEY,
   type WorkspaceStorage,
 } from "./persistence";
@@ -84,6 +86,51 @@ describe("versioned local workspace storage", () => {
       saveWorkspace({ name: "after", count: 2 }, schema, failing),
     ).toMatchObject({ ok: false });
     expect(loadWorkspace(schema, storage).workspace?.name).toBe("before");
+  });
+  it("rejects a stale tab's writes after another tab has saved or cleared the workspace", () => {
+    const storage = memory();
+    const initial = saveWorkspace(
+      { name: "First", count: 1 },
+      schema,
+      storage,
+      { expectedRevision: null },
+    );
+    const second = saveWorkspace(
+      { name: "Second", count: 2 },
+      schema,
+      storage,
+      { expectedRevision: initial.revision! },
+    );
+    expect(second.ok).toBe(true);
+    const stale = saveWorkspace({ name: "Stale", count: 3 }, schema, storage, {
+      expectedRevision: initial.revision!,
+    });
+    expect(stale.message).toContain("Another tab changed");
+    expect(loadWorkspace(schema, storage).workspace?.name).toBe("Second");
+    clearWorkspace(storage);
+    expect(
+      saveWorkspace({ name: "Stale", count: 3 }, schema, storage, {
+        expectedRevision: second.revision!,
+      }).ok,
+    ).toBe(false);
+    expect(loadWorkspace(schema, storage).workspace).toBeNull();
+  });
+  it("validates a backup before enabling explicit recovery of damaged storage", () => {
+    const storage = memory();
+    storage.setItem(WORKSPACE_KEY, "damaged");
+    expect(() => readWorkspaceBackup("invalid", schema)).toThrow(
+      "not a supported",
+    );
+    expect(storage.getItem(WORKSPACE_KEY)).toBe("damaged");
+    const valid = { name: "Recovered", count: 42 };
+    const fromBackup = readWorkspaceBackup(
+      writeWorkspaceBackup(valid, schema),
+      schema,
+    );
+    expect(
+      saveWorkspace(fromBackup, schema, storage, { restoreBackup: true }).ok,
+    ).toBe(true);
+    expect(loadWorkspace(schema, storage).workspace).toEqual(valid);
   });
   it("reports unavailable storage and delete failures", () => {
     const storage = {

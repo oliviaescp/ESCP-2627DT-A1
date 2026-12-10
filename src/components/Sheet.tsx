@@ -11,6 +11,28 @@ export type SheetProps = {
   scrollLabel?: string;
 };
 
+const bodyLocks = new WeakMap<
+  HTMLElement,
+  { count: number; overflow: string }
+>();
+
+function lockBody(body: HTMLElement) {
+  const lock = bodyLocks.get(body) ?? {
+    count: 0,
+    overflow: body.style.overflow,
+  };
+  lock.count++;
+  bodyLocks.set(body, lock);
+  body.style.overflow = "hidden";
+  return () => {
+    lock.count--;
+    if (!lock.count) {
+      body.style.overflow = lock.overflow;
+      bodyLocks.delete(body);
+    }
+  };
+}
+
 /** Native modal dialogs provide keyboard containment and make the background inert. */
 export function Sheet({
   title,
@@ -35,13 +57,12 @@ export function Sheet({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    const originalOverflow = document.body.style.overflow;
     element.showModal();
-    document.body.style.overflow = "hidden";
+    const unlock = lockBody(document.body);
     return () => {
       element.close();
-      document.body.style.overflow = originalOverflow;
-      if (opener?.isConnected) opener.focus();
+      unlock();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
   useEffect(() => {

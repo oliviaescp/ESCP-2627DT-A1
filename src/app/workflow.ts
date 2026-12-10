@@ -3,7 +3,8 @@ import { recommendKpis } from "../domain/kpiDefinitions";
 import { getTemplate, isSampleScenario } from "../domain/businessTemplates";
 import { calculateAll } from "../domain/calculations";
 import { generateWarnings } from "../domain/warningRules";
-import { suggestMappings } from "../domain/mappingRules";
+import { reconcileMappings, suggestMappings } from "../domain/mappingRules";
+import { sourceWithDateRange } from "../domain/sourceDates";
 import {
   createSampleSources,
   getDefaultRanges,
@@ -105,6 +106,7 @@ export function buildDashboard(
   freshnessDays = 45,
 ): Dashboard {
   const now = new Date().toISOString();
+  draft = withMappedSourceDates(draft);
   const kpiResults = calculateAll(draft);
   return {
     ...draft,
@@ -118,7 +120,7 @@ export function buildDashboard(
       kpiResults,
       draft.sources,
       draft.definitions,
-      new Date().toISOString(),
+      now,
       freshnessDays,
     ),
     createdAt: existing?.createdAt ?? now,
@@ -127,22 +129,54 @@ export function buildDashboard(
     chartType: existing?.chartType ?? "line",
   };
 }
+export function withMappedSourceDates(draft: Draft): Draft {
+  const sources = draft.sources.map((source) =>
+    sourceWithDateRange(source, draft.mappings),
+  );
+  return sources.some((source, i) => source !== draft.sources[i])
+    ? { ...draft, sources }
+    : draft;
+}
+
 export function removeSource(d: Draft, id: string): Draft {
+  const sources = d.sources.filter((source) => source.id !== id);
+  if (sources.length === d.sources.length) return d;
   return {
     ...d,
-    sources: d.sources.filter((s) => s.id !== id),
-    mappings: d.mappings.filter((m) => m.sourceId !== id),
+    sources,
+    mappings: reconcileMappings(sources, d.definitions, d.mappings),
   };
 }
+
+export function replaceSource(draft: Draft, source: DataSource): Draft {
+  if (!draft.sources.some(({ id }) => id === source.id)) return draft;
+  const sources = draft.sources.map((saved) =>
+    saved.id === source.id ? source : saved,
+  );
+  const mappings = draft.mappings.map((mapping) =>
+    mapping.sourceId === source.id && mapping.status === "confirmed"
+      ? { ...mapping, status: "suggested" as const, confidence: 0 }
+      : mapping,
+  );
+  return {
+    ...draft,
+    sources,
+    mappings: reconcileMappings(sources, draft.definitions, mappings),
+  };
+}
+
 export function allSources(
   dashboards: Dashboard[],
   draft: Draft | null,
+  pausedDraft?: Draft,
 ): DataSource[] {
   return [
     ...new Map(
-      [...dashboards.flatMap((d) => d.sources), ...(draft?.sources ?? [])].map(
-        (s) => [s.id, s],
-      ),
+      [
+        ...dashboards.flatMap((d) => d.sources),
+        ...(pausedDraft?.sources ?? []),
+        ...(draft?.sources ?? []),
+      ].map((s) => [s.id, s]),
     ).values(),
   ];
 }

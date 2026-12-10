@@ -16,6 +16,16 @@ function fixture(name: string): ArrayBuffer {
 }
 
 describe("local CSV parser", () => {
+  it("uses valid monthly and aliased dates for coverage and retains leading zeros", () => {
+    const source = createDataSource(
+      parseCsv(
+        "reporting_period,project,revenue\n2026-03,001,50\n2026-02-31,01,20",
+      ),
+    );
+    expect(source.period).toEqual({ start: "2026-03-01", end: "2026-03-01" });
+    expect(source.rows.map((row) => row.project)).toEqual(["001", "01"]);
+    expect(source.warnings.join(" ")).toContain("1 date value");
+  });
   it("parses quoted fields and decimal numbers without replacing blanks with zero", () => {
     const parsed = parseCsv(
       'date,revenue,note\n2026-01-01,1250.50,"hello, team"\n2026-02-01,,check',

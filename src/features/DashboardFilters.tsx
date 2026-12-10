@@ -381,6 +381,17 @@ function FilterEditor({
                 Choose any values to include. Results must match each selected
                 field.
               </p>
+              {current.sourceCount <
+                dashboard.sources.filter(
+                  (source) => source.status !== "invalid",
+                ).length && (
+                <p className="notice">
+                  This field is available in {current.sourceCount}{" "}
+                  {current.sourceCount === 1 ? "source" : "sources"}. KPIs from
+                  sources without this field become unavailable while the filter
+                  is active.
+                </p>
+              )}
               {current.values.length > 8 && (
                 <label className="field">
                   Search {filterLabel(field)} values{" "}

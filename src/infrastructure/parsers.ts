@@ -1,5 +1,8 @@
 import Papa from "papaparse";
-import readXlsxFile from "read-excel-file/browser";
+import { parseDate, parseNumber } from "../domain/calculations";
+import { sourceWithDateRange } from "../domain/sourceDates";
+import { fieldConfidence } from "../domain/mappingRules";
+import type { DataSource } from "../domain/models";
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 export const MAX_ROWS = 5_000;
@@ -13,6 +16,11 @@ export interface ParsedFile {
   fields: string[];
   rows: Record<string, unknown>[];
   warnings: string[];
+}
+
+export interface OpenWorkbook {
+  sheets: string[];
+  readSheet: (sheet?: string) => ParsedFile;
 }
 
 export class FileValidationError extends Error {
@@ -30,7 +38,10 @@ function normalizeValue(value: unknown): unknown {
   if (typeof value !== "string") return value ?? "";
   const trimmed = value.trim();
   // Ambiguous localized numbers remain text and are surfaced at mapping/calculation time.
-  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) {
+  if (
+    /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed) &&
+    !/^0\d+$/.test(trimmed)
+  ) {
     const number = Number(trimmed);
     if (Number.isFinite(number)) return number;
   }
@@ -86,22 +97,15 @@ function normalizeMatrix(
     warnings.push(
       `${missing} empty cell${missing === 1 ? "" : "s"} retained. Missing inputs will not be replaced with zero.`,
     );
-  const dateFields = fields.filter((field) =>
-    /(^date$|_date$|^month$|^period$|^reporting[_ ]date$)/i.test(field),
+  const dateFields = fields.filter(
+    (field) => fieldConfidence(field, "date") >= 0.98 || /_date$/i.test(field),
   );
   let invalidDates = 0;
   for (const field of dateFields)
     for (const row of rows) {
       const value = row[field];
       if (value === "") continue;
-      const string = String(value);
-      const fullDate = /^\d{4}-\d{2}$/.test(string) ? string + "-01" : string;
-      if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(fullDate) ||
-        !Number.isFinite(Date.parse(fullDate)) ||
-        new Date(fullDate).toISOString().slice(0, 10) !== fullDate
-      )
-        invalidDates++;
+      if (!parseDate(value)) invalidDates++;
     }
   if (invalidDates)
     warnings.push(
@@ -117,7 +121,7 @@ function normalizeMatrix(
   for (const field of numericFields)
     for (const row of rows) {
       const value = row[field];
-      if (value !== "" && typeof value !== "number") invalidNumbers++;
+      if (value !== "" && parseNumber(value) === undefined) invalidNumbers++;
     }
   if (invalidNumbers)
     warnings.push(
@@ -238,6 +242,13 @@ export async function parseXlsx(
   name = "upload.xlsx",
   selectedSheet?: string,
 ): Promise<ParsedFile> {
+  return (await openWorkbook(buffer, name)).readSheet(selectedSheet);
+}
+
+async function openWorkbook(
+  buffer: ArrayBuffer,
+  name: string,
+): Promise<OpenWorkbook> {
   const bytes = new Uint8Array(buffer);
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b)
     throw new FileValidationError(
@@ -245,31 +256,24 @@ export async function parseXlsx(
     );
   validateXlsxArchive(buffer);
   try {
+    const { default: readXlsxFile } = await import("read-excel-file/browser");
     const workbook = await readXlsxFile(buffer);
     if (!workbook.length)
       throw new FileValidationError(
         "This workbook has no worksheets. Add a sheet with headers and data.",
       );
     const sheets = workbook.map((sheet) => sheet.sheet);
-    const sheetName = selectedSheet ?? sheets[0];
-    const worksheet = workbook.find((sheet) => sheet.sheet === sheetName);
-    if (!worksheet)
-      throw new FileValidationError(
-        "The selected worksheet is missing. Choose another worksheet.",
-      );
-    const parsed = normalizeMatrix(worksheet.data, name, "xlsx");
     return {
-      ...parsed,
       sheets,
-      selectedSheet: sheetName,
-      warnings: [
-        ...parsed.warnings,
-        ...(sheets.length > 1
-          ? [
-              `Workbook contains ${sheets.length} sheets. Only “${sheetName}” is imported; select a different sheet if needed.`,
-            ]
-          : []),
-      ],
+      readSheet: (sheetName = sheets[0]) => {
+        const worksheet = workbook.find((sheet) => sheet.sheet === sheetName);
+        if (!worksheet)
+          throw new FileValidationError(
+            "The selected worksheet is missing. Choose another worksheet.",
+          );
+        const parsed = normalizeMatrix(worksheet.data, name, "xlsx");
+        return { ...parsed, sheets, selectedSheet: sheetName };
+      },
     };
   } catch (error) {
     if (error instanceof FileValidationError) throw error;
@@ -283,6 +287,13 @@ export async function parseFile(
   file: Pick<File, "name" | "size" | "text" | "arrayBuffer">,
   selectedSheet?: string,
 ): Promise<ParsedFile> {
+  const opened = await openImport(file);
+  return "readSheet" in opened ? opened.readSheet(selectedSheet) : opened;
+}
+
+export async function openImport(
+  file: Pick<File, "name" | "size" | "text" | "arrayBuffer">,
+): Promise<ParsedFile | OpenWorkbook> {
   if (file.size > MAX_FILE_BYTES)
     throw new FileValidationError(
       "This file is larger than 2 MB. Export a smaller sample and try again.",
@@ -299,7 +310,7 @@ export async function parseFile(
   try {
     return extension === "csv"
       ? parseCsv(await file.text(), file.name)
-      : parseXlsx(await file.arrayBuffer(), file.name, selectedSheet);
+      : await openWorkbook(await file.arrayBuffer(), file.name);
   } catch (error) {
     if (error instanceof FileValidationError) throw error;
     throw new FileValidationError(
@@ -313,36 +324,23 @@ export function createDataSource(
   parsed: ParsedFile,
   id: string = crypto.randomUUID(),
   now: string = new Date().toISOString(),
-): import("../domain/models").DataSource {
-  const dateField = parsed.fields.find((field) =>
-    /^(date|month|period|reporting[_ ]date)$/i.test(field),
+): DataSource {
+  return sourceWithDateRange(
+    {
+      id,
+      name: parsed.name,
+      type: parsed.type,
+      isSample: false,
+      rowCount: parsed.rows.length,
+      fieldNames: parsed.fields,
+      rows: parsed.rows,
+      uploadedAt: now,
+      freshness: "unknown",
+      status: parsed.warnings.length ? "needs-review" : "valid",
+      warnings: parsed.warnings,
+      sheets: parsed.sheets,
+      selectedSheet: parsed.selectedSheet,
+    },
+    [],
   );
-  const dates = dateField
-    ? parsed.rows
-        .map((row) => String(row[dateField]))
-        .filter(
-          (value) =>
-            /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-            Number.isFinite(Date.parse(value)),
-        )
-        .sort()
-    : [];
-  return {
-    id,
-    name: parsed.name,
-    type: parsed.type,
-    isSample: false,
-    rowCount: parsed.rows.length,
-    fieldNames: parsed.fields,
-    rows: parsed.rows,
-    uploadedAt: now,
-    freshness: "unknown",
-    status: parsed.warnings.length ? "needs-review" : "valid",
-    warnings: parsed.warnings,
-    sheets: parsed.sheets,
-    selectedSheet: parsed.selectedSheet,
-    ...(dates.length
-      ? { period: { start: dates[0], end: dates[dates.length - 1] } }
-      : {}),
-  };
 }

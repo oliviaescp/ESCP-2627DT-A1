@@ -214,6 +214,25 @@ describe("deterministic fixed formulas", () => {
   });
 });
 describe("guarded input and missing-data behavior", () => {
+  it("keeps oversized totals out of saved KPI operands", () => {
+    const { sources, mappings } = fixture("restaurant");
+    const source = {
+      ...sources[0],
+      rows: [
+        { date: "2026-11-01", revenue: 1e308 },
+        { date: "2026-11-02", revenue: 1e308 },
+      ],
+    };
+    const result = calculateKpi(
+      definition("revenue"),
+      [source],
+      mappings,
+      getMonthRanges("2026-11-01").dateRange,
+    );
+    expect(result.value).toBeUndefined();
+    expect(result.operands).toEqual({});
+    expect(result.qualityNotes[0]).toContain("too large to calculate");
+  });
   it("never treats a missing input as zero", () => {
     const f = fixture();
     delete f.sources[0].rows[5].food_cost;

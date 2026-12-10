@@ -24,21 +24,20 @@ export function suggestMappings(
     const inputs = ["date", ...definition.requiredInputs];
     const ranked = sources
       .filter((s) => s.status !== "invalid")
-      .map((source) => ({
-        source,
-        score: inputs.reduce(
-          (sum, input) =>
-            sum +
-            Math.max(
-              0,
-              ...source.fieldNames.map((field) =>
-                fieldConfidence(field, input),
-              ),
-            ),
-          0,
-        ),
-      }))
-      .sort((a, b) => b.score - a.score);
+      .map((source) => {
+        const fields = inputs.map((input) =>
+          source.fieldNames.reduce(
+            (best, field) => Math.max(best, fieldConfidence(field, input)),
+            0,
+          ),
+        );
+        return {
+          source,
+          covered: fields.filter(Boolean).length,
+          score: fields.reduce((a, b) => a + b, 0),
+        };
+      })
+      .sort((a, b) => b.covered - a.covered || b.score - a.score);
     const source = ranked[0]?.source;
     return inputs.map((inputName) => {
       const rankedFields = (source?.fieldNames ?? [])
@@ -60,5 +59,22 @@ export function suggestMappings(
           confidence > 0 ? ("suggested" as const) : ("unresolved" as const),
       };
     });
+  });
+}
+
+export function reconcileMappings(
+  sources: DataSource[],
+  definitions: KpiDefinition[],
+  previous: DataMapping[],
+) {
+  const saved = new Map(previous.map((mapping) => [mapping.id, mapping]));
+  const fields = new Map(
+    sources.map((source) => [source.id, new Set(source.fieldNames)]),
+  );
+  return suggestMappings(sources, definitions).map((suggestion) => {
+    const mapping = saved.get(suggestion.id);
+    return mapping && fields.get(mapping.sourceId)?.has(mapping.sourceField)
+      ? mapping
+      : suggestion;
   });
 }

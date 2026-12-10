@@ -32,7 +32,7 @@ npm run build
 npm run preview
 ```
 
-Deploy `dist/` to a static host. Relative asset paths and hash-based navigation support repository subpaths and refreshing dashboard links without server rewrite rules. There is no service worker or offline installation; an already loaded app calculates locally, but loading/reloading requires the static app to be available.
+Deploy `dist/` to a static host. Relative asset paths and hash-based navigation support repository subpaths and refreshing dashboard links without server rewrite rules. The app calculates locally. Loading a new screen or opening an Excel file for the first time may need access to the static host for its code.
 
 ## GitHub Pages
 
@@ -62,14 +62,15 @@ Browser tests use system Chromium at `/usr/bin/chromium` when available. On anot
 
 On Overview, choose **Create custom dashboard** to start with empty fields, or choose a template for suggested KPIs. **Restaurant sample** and **Consulting sample** open ready-to-review example dashboards. The seven-step guide keeps your progress after refresh. Use **Practice dates and filters** or **Practice reading evidence** to open a standalone exercise from the relevant dashboard panel.
 
-1. Choose **Create your first dashboard** to set up your own view. Pick a template and add a decision or goal. Templates pre-select recommended KPIs; only Restaurant and Consulting include fictional sample data. **Other business** lets you type your business type and starts with general KPIs. **Advanced context** holds the role, industry, and original assumption.
+1. Choose **Create custom dashboard** to set up your own view. Pick a template and add a decision or goal. Templates pre-select recommended KPIs. Restaurant and Consulting include fictional sample data. **Other business** lets you type your business type and starts with general KPIs. **Advanced context** holds the role, industry, and original assumption.
 2. Select the KPIs you want to track. Open **Targets and alerts** for a KPI to edit its target and thresholds or change its position.
-3. Load a fictional sample or choose fictional CSV/XLSX files. Review detected columns and file notes.
+3. Load a fictional sample or choose fictional CSV/XLSX files. **CSV template and column names** downloads headers for your selected KPIs. If a workbook has several worksheets, select the sheet you want before adding it. Review detected columns and file notes.
 4. Review the field mappings. Confirm them individually or use **Confirm fields and generate** to approve the selected fields and open the dashboard. A KPI with missing inputs explains why its value is unavailable.
 5. Use **Dates and filters** to pick reporting and comparison months or enter custom date ranges. Values within a field are combined, and each selected field must match the row. **Clear filters** keeps the dates. **Reset view** returns to the latest source month and clears field selections.
 6. Read the **AI summary** for the key finding, then use **Compare periods** in the trend panel to see both values, the change, and the supporting source fields for each range. The same filters apply to both ranges.
 7. Open a warning to mark it as reviewed or record a follow-up. Reviews apply to the warning in the current period and filtered view. Use **Export review** to print or save a one-page summary as a PDF. On phones, **Edit dashboard** and **Export review** are in **More**.
 8. Use **Sources** to manage files. **Settings** lets you preview and turn on sounds for successful file imports and saved follow-ups. Sounds are off by default.
+9. In **Settings → Workspace storage**, download a JSON backup before moving browsers or clearing your workspace. Restoring a backup replaces the local workspace after validation and confirmation. A review PDF is for sharing the selected view.
 
 ## Calculation contract
 
@@ -89,10 +90,11 @@ On Overview, choose **Create custom dashboard** to start with empty fields, or c
 
 - CSV and XLSX only; legacy XLS is rejected.
 - Maximum 2 MB per file, 5,000 parsed data rows per file, five sources per dashboard. XLSX archives also have a maximum 20 MB declared expanded size and 1,000 entries; encrypted, multipart, and ZIP64 archives are rejected. These bounds are prototype safeguards, not a production hostile-file sandbox.
-- CSV parsing uses Papa Parse; XLSX uses `read-excel-file`, approved as a maintained alternative to the outdated npm SheetJS release. Parsing occurs locally. Only the first worksheet is imported; other sheet names are shown. Export another worksheet to CSV if needed.
+- CSV parsing uses Papa Parse. XLSX parsing uses `read-excel-file`. Both run locally. During setup, choose a worksheet for each workbook. The source stores the chosen sheet's rows.
 - Use unambiguous decimal numbers and ISO dates (`YYYY-MM-DD` or `YYYY-MM`). Ambiguous formatting is preserved and flagged, not guessed or replaced with zero.
 - Parsed rows, source metadata, mappings, draft setup, dashboards, and theme are stored under the versioned `daishi.workspace.v1` localStorage key. Original file bytes are not retained.
 - Browser storage is small and may be blocked, evicted, or cleared. Quota/write failures leave changes in memory and retain the previous saved workspace. A visible message explains recovery. Keep the tab open until the saved status appears.
+- A tab with an older workspace cannot overwrite newer changes saved by another tab. Download a backup of any work still in memory before reloading.
 - Corrupt or unsupported saved data is left untouched, saving is paused, and the app opens an empty recovery workspace. Settings → Clear local workspace explicitly removes it and enables saving again.
 - Replacing a source invalidates its mappings until reviewed. Deleting a source removes its parsed rows from all linked dashboards and invalidates dependent KPI results. Deleting a dashboard removes that saved view; shared sources remain available through other dashboards.
 

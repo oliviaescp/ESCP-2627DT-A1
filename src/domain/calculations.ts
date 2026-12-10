@@ -214,9 +214,12 @@ export function calculateKpi(
     return base;
   }
   const selections = activeFilters(filters);
-  if (selections.some(({ field }) => !source.fieldNames.includes(field))) {
+  const missingFilters = selections.filter(
+    ({ field }) => !source.fieldNames.includes(field),
+  );
+  if (missingFilters.length) {
     notes.push(
-      "A selected filter field is absent from this source. Clear the filter to calculate this KPI.",
+      `This source has no column for ${missingFilters.map(({ field }) => field).join(", ")}. Clear those filters to calculate this KPI.`,
     );
     return base;
   }
@@ -303,6 +306,13 @@ export function calculateKpi(
         return undefined;
       }
       const total = valid.reduce((sum, value) => sum + value, 0);
+      if (!Number.isFinite(total)) {
+        if (!quiet)
+          notes.push(
+            `The total for ${mapping.sourceField} is too large to calculate. Check the units and values in the source.`,
+          );
+        return undefined;
+      }
       output.push(
         definition.formulaKey === "mean" ? total / valid.length : total,
       );
@@ -396,14 +406,16 @@ export function calculateKpi(
   base.value = value;
   base.status = statusFor(value, definition);
   if (definition.target !== undefined) {
-    base.variance = value - definition.target;
-    base.variancePercent =
-      definition.target === 0
-        ? undefined
-        : (base.variance / Math.abs(definition.target)) * 100;
+    const variance = value - definition.target;
+    if (Number.isFinite(variance)) {
+      base.variance = variance;
+      const percent = (variance / Math.abs(definition.target)) * 100;
+      if (Number.isFinite(percent)) base.variancePercent = percent;
+    }
   }
   if (previousValue !== undefined) {
-    base.comparisonChange = value - previousValue;
+    const change = value - previousValue;
+    if (Number.isFinite(change)) base.comparisonChange = change;
     base.trend =
       Math.abs(value - previousValue) < 1e-9
         ? "stable"

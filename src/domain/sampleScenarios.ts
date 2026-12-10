@@ -4,7 +4,6 @@ import type {
   SampleScenario,
   UserContext,
 } from "./models";
-import { parseDate } from "./calculations";
 export function sampleContext(scenario: SampleScenario): UserContext {
   return scenario === "restaurant"
     ? {
@@ -123,16 +122,7 @@ export function getDefaultRanges(sources: DataSource[]): {
   comparisonPeriod: DateRange;
 } {
   const dates = sources
-    .flatMap((source) =>
-      source.rows.map(
-        (row) =>
-          Object.entries(row).find(([key]) =>
-            /^(date|month|period)$/i.test(key),
-          )?.[1],
-      ),
-    )
-    .map(parseDate)
-    .filter((d): d is string => !!d)
+    .flatMap(({ period }) => (period ? [period.end] : []))
     .sort();
   return getMonthRanges(dates.at(-1) ?? "2026-10-01");
 }

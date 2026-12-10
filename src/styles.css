@@ -1405,6 +1405,59 @@ code {
   overflow-wrap: anywhere;
 }
 
+.setup-close {
+  margin-inline-end: auto;
+}
+
+.setup-period-label {
+  display: block;
+  margin-block: 4px 8px;
+  color: var(--muted);
+}
+
+.workspace-backup {
+  border-block: 1px solid var(--line);
+  padding-block: 14px;
+}
+
+.workspace-backup h3,
+.workspace-backup p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.backup-picker {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--neutral);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.backup-picker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.backup-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.trend-loading {
+  min-height: 320px;
+  color: var(--muted);
+}
+
 @media (max-width: 360px) {
   .dashboard-view .kpi-grid {
     grid-template-columns: 1fr;

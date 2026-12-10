@@ -128,14 +128,20 @@ export function ReviewExport({
               <tbody>
                 {kpis.map((kpi) => {
                   const change = comparisonChange(kpi);
+                  const { noTarget, withinTolerance } = targetPresentation(
+                    dashboard,
+                    kpi,
+                  );
                   return (
                     <tr key={kpi.id}>
                       <th scope="row">
                         {shorten(kpi.name, 56)}
                         <small>
-                          {targetPresentation(dashboard, kpi).withinTolerance
-                            ? "Within tolerance"
-                            : status[kpi.status]}
+                          {noTarget
+                            ? "No target"
+                            : withinTolerance
+                              ? "Within tolerance"
+                              : status[kpi.status]}
                         </small>
                       </th>
                       <td>{formatMetric(kpi.value, kpi.unit)}</td>

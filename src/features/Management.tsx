@@ -12,6 +12,7 @@ import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
 import { WarningDetails } from "./DashboardView";
+import { WorkspaceBackup } from "./WorkspaceBackup";
 
 export function SourceDetails({
   source,
@@ -212,6 +213,7 @@ export function SourcesView({
               </button>
               <button
                 className="danger"
+                disabled={busy !== null}
                 onClick={() => setDeleting(s)}
                 aria-label={`Delete ${s.name}`}
               >
@@ -476,11 +478,12 @@ export function SettingsView({
         <p>
           Dashboards, imported rows, and follow-ups are saved in this browser.
         </p>
-        {storageMessage && (
+        {storageMessage?.startsWith("Saved") && (
           <p role="status" className="notice">
             {storageMessage}
           </p>
         )}
+        <WorkspaceBackup />
         <button className="danger" onClick={() => setConfirm(true)}>
           <Icon name="trash" /> Clear local workspace
         </button>
