@@ -19,6 +19,8 @@ export type IconName =
   | "moon"
   | "sun"
   | "sparkle"
+  | "restaurant"
+  | "briefcase"
   | "trash";
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
@@ -94,6 +96,18 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
     filter: <path d="M4 6h16M7 12h10m-7 6h4" />,
     sparkle: (
       <path d="M11 3l2.4 6.6L20 12l-6.6 2.4L11 21l-2.4-6.6L2 12l6.6-2.4L11 3Zm8 1v4m-2-2h4" />
+    ),
+    restaurant: (
+      <>
+        <path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18" />
+        <path d="M20 3c-3 1-4 4-4 8v2h4M20 3v18" />
+      </>
+    ),
+    briefcase: (
+      <>
+        <rect x="3" y="7" width="18" height="13" rx="2" />
+        <path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12l9 3 9-3M12 13v3" />
+      </>
     ),
     chevron: <path d="m9 18 6-6-6-6" />,
     moon: (

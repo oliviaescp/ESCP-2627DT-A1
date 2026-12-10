@@ -175,7 +175,7 @@ test("restaurant sample: evidence, warnings, manual mapping, refresh, edit, reop
     .getByRole("button", { name: "Delete dashboard", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Welcome to dAIshi." }),
+    page.getByRole("heading", { name: "See where your business stands." }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -243,7 +243,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
     "launch-mark-in",
   );
   await expect(
-    page.getByRole("heading", { name: "Welcome to dAIshi." }),
+    page.getByRole("heading", { name: "See where your business stands." }),
   ).toBeVisible();
   await expect(launch).toHaveCount(0);
   await page.getByRole("button", { name: "Start guide", exact: true }).click();
@@ -1014,6 +1014,16 @@ test("first-use actions and inline search recovery stay within the phone viewpor
   await page.setViewportSize({ width: 390, height: 664 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  const preview = page.getByRole("region", {
+    name: "Restaurant sample preview",
+  });
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  await expect(preview).toContainText("€132.6K");
+  await expect(
+    preview
+      .getByRole("list", { name: "Monthly revenue by month" })
+      .getByRole("listitem"),
+  ).toHaveCount(7);
   for (const name of [
     "Create custom dashboard",
     "Restaurant sample",
@@ -1386,6 +1396,9 @@ test("the saved dashboard library finds a view and recovers from an empty search
       .click();
   }
   await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.locator(".saved-card--featured")).toContainText(
+    "Monthly revenue",
+  );
   const search = page.getByRole("searchbox", {
     name: "Find a dashboard",
     exact: true,
@@ -1496,7 +1509,7 @@ test("navigation sets the title and heading focus and recovers from missing page
   await page.goBack();
   await expect(page).toHaveTitle("Overview · dAIshi");
   await expect(
-    page.getByRole("heading", { name: "Welcome to dAIshi." }),
+    page.getByRole("heading", { name: "See where your business stands." }),
   ).toBeFocused();
   await page.goForward();
   await expect(
@@ -1513,7 +1526,7 @@ test("navigation sets the title and heading focus and recovers from missing page
   ).toBeVisible();
   await page.getByRole("link", { name: "Go to Overview" }).click();
   await expect(
-    page.getByRole("heading", { name: "Welcome to dAIshi." }),
+    page.getByRole("heading", { name: "See where your business stands." }),
   ).toBeVisible();
 });
 
