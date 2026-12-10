@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { calculateKpi, formatMetric } from "../domain/calculations";
@@ -5,6 +6,11 @@ import { filterLabel } from "../domain/filters";
 import type { Dashboard, DataSource, KpiResult } from "../domain/models";
 
 const shortMonth = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  timeZone: "UTC",
+});
+const cellDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
   month: "short",
   timeZone: "UTC",
 });
@@ -38,7 +44,11 @@ export function GuideSource({
           <tbody>
             {source.rows.slice(-3).map((row, index) => (
               <tr key={index}>
-                <td>{String(row.date)}</td>
+                <td>
+                  <time dateTime={String(row.date)}>
+                    {cellDate.format(new Date(String(row.date)))}
+                  </time>
+                </td>
                 {fields.map((field) => (
                   <td key={field}>
                     {Number(row[field]).toLocaleString("en-GB")}
@@ -64,7 +74,14 @@ export function GuideDashboard({
   onInspect?: (result: KpiResult) => void;
   evidence?: KpiResult;
 }) {
+  const evidencePanel = useRef<HTMLElement>(null);
+  const canInspect = Boolean(onInspect);
+  useEffect(() => {
+    if (canInspect && evidence)
+      evidencePanel.current?.scrollIntoView({ block: "nearest" });
+  }, [evidence?.id, canInspect]);
   const lead = dashboard.definitions[0];
+  const result = dashboard.kpiResults[0];
   const source = dashboard.sources[0];
   const { series } = calculateKpi(
     lead,
@@ -85,7 +102,11 @@ export function GuideDashboard({
         </div>
         <Badge>Sample data</Badge>
       </div>
-      <div className="guide-preview-metrics" aria-live="polite">
+      <p className="sr-only" role="status">
+        {result &&
+          `${reportingMonth}, ${result.name} ${formatMetric(result.value, result.unit, true)}, ${dashboard.kpiResults.length} KPIs shown.`}
+      </p>
+      <div className="guide-preview-metrics">
         {dashboard.kpiResults.map((result) => (
           <article key={result.id} className="guide-metric">
             <h4>{result.name}</h4>
@@ -107,6 +128,7 @@ export function GuideDashboard({
       {evidence ? (
         <section
           className="guide-evidence"
+          ref={evidencePanel}
           aria-label="KPI evidence"
           aria-live="polite"
         >

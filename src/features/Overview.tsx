@@ -4,8 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { confirmFields, newDraft, withSampleData } from "../app/workflow";
 import { calculateKpi, formatMetric } from "../domain/calculations";
-import { dashboardReview, formatPeriod } from "../domain/dashboardReview";
-import { getWarningReview } from "../domain/warningReviews";
+import { formatPeriod, openAlertCount } from "../domain/dashboardReview";
 import type { Dashboard, SampleScenario } from "../domain/models";
 
 function SamplePreview() {
@@ -113,10 +112,10 @@ export function Overview({
               <p>Try a sample dashboard</p>
               {sampleActions}
             </div>
+            <div className="hero-guide">{guide}</div>
           </div>
           <SamplePreview />
         </section>
-        {guide}
       </>
     );
   }
@@ -201,12 +200,7 @@ export function Overview({
       )}
       <div className="saved-grid">
         {visible.map((dashboard) => {
-          const { issue, warnings } = dashboardReview(dashboard);
-          const openAlerts =
-            Number(Boolean(issue)) +
-            warnings.filter(
-              (warning) => !getWarningReview(dashboard, warning)?.reviewedAt,
-            ).length;
+          const openAlerts = openAlertCount(dashboard);
           return (
             <article className="panel saved-card" key={dashboard.id}>
               <p className="eyebrow">{scenarioLabel(dashboard.context)}</p>

@@ -231,6 +231,7 @@ test("consulting journey and source deletion invalidate dependent results", asyn
 test("sample shortcut, combined filters, empty results, and reset", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
   const launch = page.getByRole("main", { name: "dAIshi launch" });
@@ -247,6 +248,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   await expect(launch).toHaveCount(0);
   await page.getByRole("button", { name: "Start guide", exact: true }).click();
   const guide = page.getByRole("dialog");
+  const progress = guide.getByRole("list", { name: "Guide steps" });
   const nextGuideStep = guide.getByRole("button", {
     name: "Continue",
     exact: true,
@@ -292,6 +294,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   await expect(
     guide.getByRole("region", { name: "KPI evidence" }),
   ).toContainText("consulting_fictional_2026.csv");
+  await expect(progress).toBeInViewport({ ratio: 1 });
   await nextGuideStep.click();
   await guide.getByRole("radio", { name: "Change the target" }).check();
   await nextGuideStep.click();
@@ -302,7 +305,7 @@ test("sample shortcut, combined filters, empty results, and reset", async ({
   await nextGuideStep.click();
   await expect(
     guide.getByRole("button", { name: "Open practice dashboard" }),
-  ).toBeVisible();
+  ).toBeInViewport({ ratio: 1 });
   await guide.getByRole("button", { name: "Done", exact: true }).click();
   await expect(guide).toHaveCount(0);
   await expect(
@@ -1290,3 +1293,87 @@ test("the saved dashboard library finds a view and recovers from an empty search
     "Northstar Consulting",
   );
 });
+
+for (const viewport of [
+  { width: 390, height: 664 },
+  { width: 1440, height: 900 },
+]) {
+  test(`resolve, reopen, delete and undo an alert at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.clock.setFixedTime(new Date("2026-12-10T12:00:00Z"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: "Consulting sample", exact: true })
+      .click();
+    const warning = /Project completion needs attention/;
+    const dashboardAlert = page
+      .locator(".warning-row")
+      .filter({ hasText: warning });
+    await dashboardAlert.click();
+    const detail = page.getByRole("dialog", { name: warning });
+    await detail
+      .getByRole("button", { name: "Resolve alert", exact: true })
+      .click();
+    await expect(
+      detail.getByRole("button", { name: "Reopen alert" }),
+    ).toBeVisible();
+    await detail.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dashboardAlert).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "AI summary" }),
+    ).toContainText("Project completion is outside target");
+
+    await page.getByRole("link", { name: /Alerts/ }).click();
+    await page.reload();
+    await page.locator(".alert-archive summary").click();
+    const card = page.getByRole("article").filter({ hasText: warning });
+    await expect(card).toContainText("Resolved");
+    await card
+      .getByRole("button", { name: "Reopen alert", exact: true })
+      .click();
+    await expect(
+      card.getByRole("button", { name: "Resolve alert", exact: true }),
+    ).toBeVisible();
+    const confirmation = page.getByRole("dialog", {
+      name: "Delete this alert?",
+    });
+    await card
+      .getByRole("button", { name: "Delete alert", exact: true })
+      .click();
+    await confirmation
+      .getByRole("button", { name: "Keep alert", exact: true })
+      .click();
+    await expect(card).toBeVisible();
+    await card
+      .getByRole("button", { name: "Delete alert", exact: true })
+      .click();
+    await confirmation
+      .getByRole("button", { name: "Delete alert", exact: true })
+      .click();
+    await expect(card).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(card).toBeVisible();
+    await card
+      .getByRole("button", { name: "Delete alert", exact: true })
+      .click();
+    await confirmation
+      .getByRole("button", { name: "Delete alert", exact: true })
+      .click();
+    await expect(
+      page.getByText("Alert deleted.", { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(card).toHaveCount(0);
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Open dashboard", exact: true })
+      .click();
+    await expect(
+      page.locator(".kpi-card").filter({ hasText: "Project completion" }),
+    ).toContainText("66.7%");
+    await checkOverflow(page);
+  });
+}

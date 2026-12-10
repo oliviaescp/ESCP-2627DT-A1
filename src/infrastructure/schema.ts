@@ -172,6 +172,8 @@ export const dashboardSchema: z.ZodType<Dashboard> = draftObject.extend({
       z.object({
         note: z.string().max(1000),
         reviewedAt: timestamp.optional(),
+        resolvedAt: timestamp.optional(),
+        deletedAt: timestamp.optional(),
       }),
     )
     .optional(),

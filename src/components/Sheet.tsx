@@ -7,6 +7,7 @@ export type SheetProps = {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  headerExtra?: ReactNode;
   className?: string;
   scrollLabel?: string;
 };
@@ -40,6 +41,7 @@ export function Sheet({
   onClose,
   children,
   footer,
+  headerExtra,
   className,
   scrollLabel,
 }: SheetProps) {
@@ -138,6 +140,7 @@ export function Sheet({
           <Icon name="close" />
         </button>
       </header>
+      {headerExtra && <div className="sheet-header-extra">{headerExtra}</div>}
       <div
         className="sheet-content"
         ref={content}

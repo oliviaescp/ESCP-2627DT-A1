@@ -127,7 +127,12 @@ export type Warning = {
   caveats: string[];
   possibleNextStep?: string;
 };
-export type WarningReview = { note: string; reviewedAt?: string };
+export type WarningReview = {
+  note: string;
+  reviewedAt?: string;
+  resolvedAt?: string;
+  deletedAt?: string;
+};
 export type Draft = {
   context: UserContext;
   assumptions: Assumption[];

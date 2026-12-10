@@ -2,6 +2,7 @@ import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { formatMetric } from "../domain/calculations";
 import type { Dashboard, KpiResult, Warning } from "../domain/models";
+import { alertStatus, getWarningReview } from "../domain/warningReviews";
 
 function comparisonPhrase(result: KpiResult) {
   const change = result.comparisonChange;
@@ -39,15 +40,33 @@ export function BusinessSummary({
       (result.status === "critical" || result.status === "watch"),
   ).length;
   const missing = dashboard.kpiResults.length - available.length;
-  const sourceWarning =
+  const alertState = (warning: Warning) =>
+    alertStatus(getWarningReview(dashboard, warning));
+  const reviewWarning =
+    review &&
     dashboard.warnings.find(
+      (warning) =>
+        warning.kpiId === review.kpiId &&
+        warning.ruleKey.endsWith("-deviation"),
+    );
+  const targetAlertState = reviewWarning
+    ? alertState(reviewWarning)
+    : undefined;
+  const targetAlertClosed =
+    targetAlertState === "resolved" || targetAlertState === "deleted";
+  const sourceWarnings = dashboard.warnings.filter((warning) => {
+    const status = alertState(warning);
+    return status !== "resolved" && status !== "deleted";
+  });
+  const sourceWarning =
+    sourceWarnings.find(
       (warning) => warning.ruleKey === "conflicting-source",
-    ) ??
-    dashboard.warnings.find((warning) => warning.ruleKey === "stale-source");
+    ) ?? sourceWarnings.find((warning) => warning.ruleKey === "stale-source");
   const sample =
     dashboard.sources.length > 0 &&
     dashboard.sources.every((source) => source.isSample);
   const evidence = review ?? lead;
+  const hasSupportingMetric = Boolean(lead && review && lead !== review);
 
   return (
     <section
@@ -63,16 +82,26 @@ export function BusinessSummary({
         </div>
         {sample && <Badge>Sample data</Badge>}
       </div>
-      <div className="business-summary-copy">
+      <div
+        className={
+          hasSupportingMetric
+            ? "business-summary-copy has-supporting-metric"
+            : "business-summary-copy"
+        }
+      >
         {lead ? (
           <>
             {review ? (
               <p className="business-summary-lead">
-                <strong>
+                <strong
+                  className={targetAlertClosed ? undefined : review.status}
+                >
                   {review.name}{" "}
-                  {review.status === "critical"
-                    ? "needs attention"
-                    : "is on watch"}
+                  {targetAlertClosed
+                    ? "is outside target"
+                    : review.status === "critical"
+                      ? "needs attention"
+                      : "is on watch"}
                   .
                 </strong>{" "}
                 {formatMetric(review.value, review.unit, true)} vs{" "}

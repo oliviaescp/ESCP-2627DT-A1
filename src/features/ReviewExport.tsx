@@ -186,7 +186,11 @@ export function ReviewExport({
               {warnings.map(({ warning, review }) => (
                 <li key={warning.id}>
                   <strong>{shorten(warning.title, 100)}</strong> ·{" "}
-                  {review?.reviewedAt ? "Reviewed" : "Open"}
+                  {review?.resolvedAt
+                    ? "Resolved"
+                    : review?.reviewedAt
+                      ? "Reviewed"
+                      : "Open"}
                   <p>
                     {shorten(
                       warning.changedValues[0] ?? warning.explanation,

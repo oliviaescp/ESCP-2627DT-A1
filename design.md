@@ -76,11 +76,11 @@ Show the KPI or warning title, value, status, calculation, source file, fields, 
 
 The creation flow uses a visible step indicator, choice cards, labeled inputs, and Back/Continue actions. Preserve confirmed selections when moving between steps. See [product.md](product.md) and [architecture.md](architecture.md) for the flow.
 
-The practice guide uses a full-screen dialog on phones and a two-column layout on larger screens. Keep the exercise and its changing preview together. Show progress, inline validation, and Back, Continue, and Pause actions. Save a practice dashboard only when the user chooses to open a copy.
+The practice guide uses a full-screen dialog on phones and a two-column layout on larger screens. Pin the progress track and navigation while the exercise scrolls. Keep inline validation beside the task and bring the evidence into view when selected. The last step puts **Open practice dashboard** in the footer and saves a copy when the user chooses it.
 
 Restore the walkthrough after a refresh. Offer standalone exercises in the dates and filters panel and in KPI evidence, with the original panel available after the exercise closes.
 
-In warning details, place the reviewed checkbox and follow-up note near the explanation. The review export uses a compact print layout with the dashboard name, periods, filters, KPI values and deltas, warning follow-ups, and source columns. Comparison highlights the months that overlap the selected dates and uses the exact ranges for its values. Both periods share the same filters and link to their own source evidence.
+In warning details, place the reviewed checkbox and follow-up note near the explanation. Resolve alerts into a separate list with a reopen action. Confirm deletions and offer undo. Keep source evidence and measured KPI results available while changing the alert queue. The review export uses a compact print layout with the dashboard name, periods, filters, KPI values and deltas, warning follow-ups, and source columns. Comparison highlights the months that overlap the selected dates and uses the exact ranges for its values. Both periods share the same filters and link to their own source evidence.
 
 Summarize shared source or mapping gaps in one alert with a recovery action. Briefly outline changed KPI cards after dates or filters are applied and announce the change count. Respect reduced motion and skip the opening animation on refresh. Keep sound off until enabled in Settings and pair it with visible feedback.
 

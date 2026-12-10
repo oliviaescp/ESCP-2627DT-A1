@@ -27,7 +27,11 @@ import type {
   Warning,
   WarningReview,
 } from "../domain/models";
-import { getWarningReview, warningReviewKey } from "../domain/warningReviews";
+import {
+  getWarningReview,
+  warningReviewKey,
+  type AlertAction,
+} from "../domain/warningReviews";
 import { createDataSource, type ParsedFile } from "../infrastructure/parsers";
 import { Overview } from "../features/Overview";
 import { GuideHelp, QuickGuide } from "../features/QuickGuide";
@@ -40,7 +44,7 @@ import {
 } from "../features/Management";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
-import { dashboardReview } from "../domain/dashboardReview";
+import { openAlertCount } from "../domain/dashboardReview";
 import { playInterfaceSound } from "../infrastructure/interfaceSound";
 
 const Creation = lazy(() => import("../features/Creation"));
@@ -51,10 +55,15 @@ export default function App() {
   const location = useLocation();
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [alertToDelete, setAlertToDelete] = useState<{
+    dashboardId: string;
+    warning: Warning;
+  } | null>(null);
   const [notice, setNotice] = useState("");
-  const [confirmation, setConfirmation] = useState<{ text: string } | null>(
-    null,
-  );
+  const [confirmation, setConfirmation] = useState<{
+    text: string;
+    undo?: { dashboardId: string; key: string; prior?: WarningReview };
+  } | null>(null);
   const [guideHelp, setGuideHelp] = useState<{
     lesson: GuideLesson;
     scenario: SampleScenario;
@@ -66,7 +75,10 @@ export default function App() {
   }, [location.pathname]);
   useEffect(() => {
     if (!confirmation) return;
-    const timer = window.setTimeout(() => setConfirmation(null), 4200);
+    const timer = window.setTimeout(
+      () => setConfirmation(null),
+      confirmation.undo ? 9000 : 4200,
+    );
     return () => window.clearTimeout(timer);
   }, [confirmation]);
   useEffect(() => {
@@ -132,27 +144,91 @@ export default function App() {
       ),
     );
   };
+  const writeReview = (
+    dashboardId: string,
+    key: string,
+    review?: WarningReview,
+  ) =>
+    persistPatch({
+      dashboards: state.dashboards.map((saved) => {
+        if (saved.id !== dashboardId) return saved;
+        const warningReviews = { ...saved.warningReviews };
+        if (
+          review &&
+          (review.note ||
+            review.reviewedAt ||
+            review.resolvedAt ||
+            review.deletedAt)
+        )
+          warningReviews[key] = review;
+        else delete warningReviews[key];
+        return { ...saved, warningReviews };
+      }),
+    });
   const saveReview = (
     dashboard: Dashboard,
     warning: Warning,
     review: WarningReview,
   ) => {
-    const key = warningReviewKey(dashboard, warning);
-    const persisted = persistPatch({
-      dashboards: state.dashboards.map((saved) => {
-        if (saved.id !== dashboard.id) return saved;
-        const warningReviews = { ...saved.warningReviews };
-        if (review.note || review.reviewedAt) warningReviews[key] = review;
-        else delete warningReviews[key];
-        return { ...saved, warningReviews };
-      }),
-    });
+    const persisted = writeReview(
+      dashboard.id,
+      warningReviewKey(dashboard, warning),
+      {
+        ...getWarningReview(dashboard, warning),
+        ...review,
+      },
+    );
     setConfirmation({
       text: persisted
         ? "Follow-up saved."
         : "Follow-up kept in this tab. The browser could not save it.",
     });
     if (persisted && state.interfaceSounds) void playInterfaceSound();
+  };
+  const manageAlert = (
+    dashboard: Dashboard,
+    warning: Warning,
+    action: AlertAction,
+  ) => {
+    if (action === "delete") {
+      setAlertToDelete({ dashboardId: dashboard.id, warning });
+      return;
+    }
+    const prior = getWarningReview(dashboard, warning);
+    const resolved = action === "resolve";
+    const persisted = writeReview(
+      dashboard.id,
+      warningReviewKey(dashboard, warning),
+      {
+        note: prior?.note ?? "",
+        reviewedAt: resolved ? prior?.reviewedAt : undefined,
+        resolvedAt: resolved ? new Date().toISOString() : undefined,
+      },
+    );
+    const text = resolved ? "Alert resolved." : "Alert reopened.";
+    setConfirmation({
+      text: persisted ? text : `${text} This change is only in this tab.`,
+    });
+  };
+  const deleteAlert = () => {
+    if (!alertToDelete) return;
+    const target = state.dashboards.find(
+      ({ id }) => id === alertToDelete.dashboardId,
+    );
+    setAlertToDelete(null);
+    if (!target) return;
+    const key = warningReviewKey(target, alertToDelete.warning);
+    const prior = getWarningReview(target, alertToDelete.warning);
+    const persisted = writeReview(target.id, key, {
+      note: "",
+      deletedAt: new Date().toISOString(),
+    });
+    setConfirmation({
+      text: persisted
+        ? "Alert deleted."
+        : "Alert deleted in this tab. The browser could not save the change.",
+      undo: { dashboardId: target.id, key, prior },
+    });
   };
   const update = (d: Dashboard) => {
     try {
@@ -244,15 +320,10 @@ export default function App() {
     );
     if (state.interfaceSounds) void playInterfaceSound();
   };
-  const count = state.dashboards.reduce((n, d) => {
-    const { issue, warnings } = dashboardReview(d);
-    return (
-      n +
-      Number(Boolean(issue)) +
-      warnings.filter((warning) => !getWarningReview(d, warning)?.reviewedAt)
-        .length
-    );
-  }, 0);
+  const count = state.dashboards.reduce(
+    (total, dashboard) => total + openAlertCount(dashboard),
+    0,
+  );
   return (
     <div className="app-shell">
       <a
@@ -384,6 +455,7 @@ export default function App() {
                 onUpdate={update}
                 onReviewSource={setSourceId}
                 onSaveReview={saveReview}
+                onManageAlert={manageAlert}
                 onGuideHelp={(dashboard, lesson) =>
                   setGuideHelp({
                     lesson,
@@ -438,6 +510,7 @@ export default function App() {
                 }
                 onReviewSource={setSourceId}
                 onSaveReview={saveReview}
+                onManageAlert={manageAlert}
               />
             }
           />
@@ -477,9 +550,30 @@ export default function App() {
       </main>
       <div className="confirmation-region" role="status" aria-atomic="true">
         {confirmation && (
-          <p className="confirmation-toast" key={confirmation.text}>
-            {confirmation.text}
-          </p>
+          <div className="confirmation-toast" key={confirmation.text}>
+            <span>{confirmation.text}</span>
+            {confirmation.undo && (
+              <button
+                className="text-button"
+                onClick={() => {
+                  const undo = confirmation.undo;
+                  if (!undo) return;
+                  const persisted = writeReview(
+                    undo.dashboardId,
+                    undo.key,
+                    undo.prior,
+                  );
+                  setConfirmation({
+                    text: persisted
+                      ? "Alert restored."
+                      : "Alert restored in this tab.",
+                  });
+                }}
+              >
+                Undo
+              </button>
+            )}
+          </div>
         )}
       </div>
       {guideHelp && guideHelp.path === location.pathname && (
@@ -491,6 +585,31 @@ export default function App() {
           freshnessDays={state.freshnessDays}
           onClose={() => setSourceId(null)}
         />
+      )}
+      {alertToDelete && (
+        <Sheet
+          title="Delete this alert?"
+          onClose={() => setAlertToDelete(null)}
+          footer={
+            <div className="actions">
+              <button
+                className="secondary"
+                onClick={() => setAlertToDelete(null)}
+              >
+                Keep alert
+              </button>
+              <button className="danger" onClick={deleteAlert}>
+                Delete alert
+              </button>
+            </div>
+          }
+        >
+          <p>
+            <strong>{alertToDelete.warning.title}</strong> and its follow-up
+            will be removed from this view. The underlying data stays available,
+            and a new alert can appear if the issue changes.
+          </p>
+        </Sheet>
       )}
       {deleteId && (
         <Sheet title="Delete this dashboard?" onClose={() => setDeleteId(null)}>
@@ -536,12 +655,14 @@ function DashboardRoute({
   onUpdate,
   onReviewSource,
   onSaveReview,
+  onManageAlert,
   onGuideHelp,
 }: {
   onEdit: (d: Dashboard, step?: "context" | "upload" | "mapping") => void;
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
   onSaveReview: (d: Dashboard, warning: Warning, review: WarningReview) => void;
+  onManageAlert: (d: Dashboard, warning: Warning, action: AlertAction) => void;
   onGuideHelp: (d: Dashboard, lesson: GuideLesson) => void;
 }) {
   const { state } = useWorkspace();
@@ -556,6 +677,7 @@ function DashboardRoute({
       onUpdate={onUpdate}
       onReviewSource={onReviewSource}
       onSaveReview={(warning, review) => onSaveReview(d, warning, review)}
+      onManageAlert={(warning, action) => onManageAlert(d, warning, action)}
       onGuideHelp={(lesson) => onGuideHelp(d, lesson)}
     />
   ) : (

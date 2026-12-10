@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useWorkspace } from "../app/Workspace";
 import {
   buildDashboard,
@@ -95,7 +95,7 @@ export function QuickGuide({
       ) : (
         <section className="quick-guide" aria-label="Quick guide">
           <div className="quick-guide-copy">
-            <h2>Explore a dashboard hands-on</h2>
+            <h2>Explore with the guide</h2>
             <p>
               {started
                 ? `Paused at step ${progress.step + 1} of ${lessons.length}. Pick up where you left off.`
@@ -176,8 +176,13 @@ function GuideSession({
 }) {
   const { state } = useWorkspace();
   const [error, setError] = useState("");
+  const errorMessage = useRef<HTMLParagraphElement>(null);
   const standalone = !onStep;
+  const finished = !standalone && step + 1 === lessons.length;
   const scenario = practice.scenario ?? "restaurant";
+  useEffect(() => {
+    if (error) errorMessage.current?.focus();
+  }, [error]);
 
   const { options, sample, months } = useMemo(() => {
     const [lead, ...options] = recommendKpis(scenario);
@@ -405,24 +410,10 @@ function GuideSession({
         </p>
       )}
     </fieldset>,
-    <div className="guide-finish">
-      <p>
-        Open your practice dashboard to keep exploring its AI summary, dates,
-        filters, and warnings. This saves a copy with your choices.
-      </p>
-      <button
-        className="primary"
-        onClick={() => {
-          onFinish();
-          onOpenPractice?.({
-            ...dashboard,
-            name: `${dashboard.name} (practice)`,
-          });
-        }}
-      >
-        Open practice dashboard <Icon name="arrow" />
-      </button>
-    </div>,
+    <p className="guide-feedback">
+      <Icon name="check" /> Your practice dashboard is ready to open with the
+      choices you made here.
+    </p>,
   ];
 
   const instructions = [
@@ -447,10 +438,33 @@ function GuideSession({
           : `Quick guide · ${step + 1} of ${lessons.length}`
       }
       onClose={onPause}
+      headerExtra={
+        !standalone && (
+          <ol className="guide-progress" aria-label="Guide steps">
+            {lessons.map(([label], index) => (
+              <li
+                key={label}
+                data-complete={index < step}
+                aria-current={index === step ? "step" : undefined}
+              >
+                <span className="guide-progress-track" aria-hidden="true" />
+                <span className="guide-progress-label">{label}</span>
+              </li>
+            ))}
+          </ol>
+        )
+      }
       footer={
         <div className="guide-controls">
-          <button className="text-button" onClick={onPause}>
-            {standalone ? "Back to dashboard" : "Pause guide"}
+          <button
+            className="text-button"
+            onClick={finished ? onFinish : onPause}
+          >
+            {standalone
+              ? "Back to dashboard"
+              : finished
+                ? "Done"
+                : "Pause guide"}
           </button>
           <div className="actions">
             {!standalone && step > 0 && (
@@ -458,54 +472,44 @@ function GuideSession({
                 Back
               </button>
             )}
-            <button
-              className={
-                !standalone && step + 1 === lessons.length
-                  ? "secondary"
-                  : "primary"
-              }
-              onClick={next}
-            >
-              {standalone
-                ? "Finish exercise"
-                : step + 1 === lessons.length
-                  ? "Done"
-                  : "Continue"}{" "}
-              <Icon
-                name={
-                  standalone || step + 1 === lessons.length ? "check" : "arrow"
-                }
-              />
-            </button>
+            {finished ? (
+              <button
+                className="primary"
+                onClick={() => {
+                  onFinish();
+                  onOpenPractice?.({
+                    ...dashboard,
+                    name: `${dashboard.name} (practice)`,
+                  });
+                }}
+              >
+                Open practice dashboard <Icon name="arrow" />
+              </button>
+            ) : (
+              <button className="primary" onClick={next}>
+                {standalone ? "Finish exercise" : "Continue"}{" "}
+                <Icon name={standalone ? "check" : "arrow"} />
+              </button>
+            )}
           </div>
         </div>
       }
     >
-      {!standalone && (
-        <ol className="guide-progress" aria-label="Guide steps">
-          {lessons.map(([label], index) => (
-            <li
-              key={label}
-              data-complete={index < step}
-              aria-current={index === step ? "step" : undefined}
-            >
-              <span aria-hidden="true">
-                {index < step ? <Icon name="check" size={14} /> : index + 1}
-              </span>{" "}
-              {label}
-            </li>
-          ))}
-        </ol>
-      )}
       <div className="guide-layout" key={step}>
         <div className="guide-exercise">
           <p>{instructions[step]}</p>
-          {exercises[step]}
           {error && (
-            <p className="error" id="quick-guide-error" role="alert">
+            <p
+              className="error"
+              id="quick-guide-error"
+              ref={errorMessage}
+              tabIndex={-1}
+              role="alert"
+            >
               {error}
             </p>
           )}
+          {exercises[step]}
         </div>
         {step === 2 ? (
           <GuideSource source={source} fields={fields} />

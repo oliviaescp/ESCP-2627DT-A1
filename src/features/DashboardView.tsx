@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { scenarioLabel } from "../domain/businessTemplates";
 
 import type {
@@ -16,7 +16,12 @@ import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
 import { BusinessSummary } from "./BusinessSummary";
 import { DashboardFilters } from "./DashboardFilters";
-import { getWarningReview } from "../domain/warningReviews";
+import {
+  alertStatus,
+  getWarningReview,
+  type AlertAction,
+} from "../domain/warningReviews";
+import { AlertActions } from "../components/AlertActions";
 import { ReviewExport } from "./ReviewExport";
 import {
   dashboardReview,
@@ -98,12 +103,14 @@ export function WarningDetails({
   warning,
   review,
   onSaveReview,
+  onManageAlert,
   onClose,
   onReviewSource,
 }: {
   warning: Warning;
   review?: WarningReview;
   onSaveReview?: (review: WarningReview) => void;
+  onManageAlert?: (action: AlertAction) => void;
   onClose: () => void;
   onReviewSource: (id: string) => void;
 }) {
@@ -143,18 +150,29 @@ export function WarningDetails({
       }
     >
       <div className="stack">
-        <Badge
-          status={
-            warning.priority === "high"
-              ? "critical"
-              : warning.priority === "medium"
-                ? "watch"
-                : "unavailable"
-          }
-        >
-          {warning.priority} priority
-        </Badge>
+        <div className="actions">
+          <Badge
+            status={
+              warning.priority === "high"
+                ? "critical"
+                : warning.priority === "medium"
+                  ? "watch"
+                  : "unavailable"
+            }
+          >
+            {warning.priority} priority
+          </Badge>
+          {review?.resolvedAt && <Badge status="on-track">Resolved</Badge>}
+        </div>
         <p>{warning.explanation}</p>
+        {onManageAlert && (
+          <div className="actions alert-detail-actions">
+            <AlertActions
+              resolved={!!review?.resolvedAt}
+              onAction={onManageAlert}
+            />
+          </div>
+        )}
         {onSaveReview && (
           <section className="panel stack" aria-labelledby="warning-follow-up">
             <h3 id="warning-follow-up">Follow-up</h3>
@@ -400,6 +418,7 @@ export function DashboardView({
   onUpdate,
   onReviewSource,
   onSaveReview,
+  onManageAlert,
   onGuideHelp,
 }: {
   dashboard: Dashboard;
@@ -408,6 +427,7 @@ export function DashboardView({
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
   onSaveReview?: (warning: Warning, review: WarningReview) => void;
+  onManageAlert?: (warning: Warning, action: AlertAction) => void;
   onGuideHelp?: (lesson: GuideLesson) => void;
 }) {
   const [detail, setDetail] = useState<KpiResult | null>(null),
@@ -422,7 +442,15 @@ export function DashboardView({
     before: KpiResult[];
     id: number;
   } | null>(null);
-  const { issue, warnings } = dashboardReview(dashboard);
+  const { issue, warnings: visibleWarnings } = dashboardReview(dashboard);
+  const warnings = visibleWarnings.filter(
+    (item) => alertStatus(getWarningReview(dashboard, item)) !== "resolved",
+  );
+  const selectedAlertDeleted =
+    warning && alertStatus(getWarningReview(dashboard, warning)) === "deleted";
+  useEffect(() => {
+    if (selectedAlertDeleted) setWarning(null);
+  }, [selectedAlertDeleted]);
   const noValues = dashboard.kpiResults.every(
     (result) => result.value === undefined,
   );
@@ -739,7 +767,7 @@ export function DashboardView({
               </button>
             ))}
             {!warnings.length && (
-              <p>No rule-based warnings in this reporting period.</p>
+              <p>There are no current alerts for this view.</p>
             )}
           </section>
         )}
@@ -765,7 +793,7 @@ export function DashboardView({
           onGuideHelp={onGuideHelp && (() => onGuideHelp("evidence"))}
         />
       )}{" "}
-      {warning && (
+      {warning && !selectedAlertDeleted && (
         <WarningDetails
           warning={warning}
           onClose={() => setWarning(null)}
@@ -773,6 +801,9 @@ export function DashboardView({
           review={getWarningReview(dashboard, warning)}
           onSaveReview={
             onSaveReview && ((review) => onSaveReview(warning, review))
+          }
+          onManageAlert={
+            onManageAlert && ((action) => onManageAlert(warning, action))
           }
         />
       )}

@@ -1,5 +1,6 @@
 import { formatMetric } from "./calculations";
-import type { Dashboard, DateRange, KpiResult } from "./models";
+import type { Dashboard, DateRange, KpiResult, Warning } from "./models";
+import { alertStatus, getWarningReview } from "./warningReviews";
 
 export function dashboardReview(dashboard: Dashboard) {
   const ids = dashboard.definitions.filter(
@@ -32,27 +33,55 @@ export function dashboardReview(dashboard: Dashboard) {
       ? new Set(missing.map((definition) => definition.id))
       : null;
 
+  const kind = dashboard.sources.length
+    ? ("mapping" as const)
+    : ("source" as const);
+  const warnings = dashboard.warnings.filter(
+    (warning) =>
+      alertStatus(getWarningReview(dashboard, warning)) !== "deleted" &&
+      !(
+        warning.ruleKey === "missing-input" &&
+        warning.kpiId &&
+        grouped?.has(warning.kpiId)
+      ),
+  );
+  const setupAlert: Warning | null = grouped
+    ? {
+        id: `setup-${kind}`,
+        ruleKey: `setup-${kind}`,
+        title:
+          kind === "source" ? "Add a data source" : "Review field mappings",
+        priority: "medium",
+        explanation: `${grouped.size} ${grouped.size === 1 ? "KPI needs" : "KPIs need"} ${kind === "source" ? "a source" : "confirmed fields"}.`,
+        changedValues: [...grouped].sort(),
+        sourceReferences: [],
+        caveats: [],
+      }
+    : null;
+
   return {
-    issue: grouped
-      ? {
-          kind: dashboard.sources.length
-            ? ("mapping" as const)
-            : ("source" as const),
-          count: grouped.size,
-        }
-      : null,
-    warnings: grouped
-      ? dashboard.warnings.filter(
-          (warning) =>
-            !(
-              warning.ruleKey === "missing-input" &&
-              warning.kpiId &&
-              grouped.has(warning.kpiId)
-            ),
-        )
-      : dashboard.warnings,
+    issue: grouped ? { kind, count: grouped.size } : null,
+    setupAlert,
+    warnings,
   };
 }
+
+export function dashboardAlerts(dashboard: Dashboard) {
+  const { issue, setupAlert, warnings } = dashboardReview(dashboard);
+  const alerts =
+    setupAlert &&
+    alertStatus(getWarningReview(dashboard, setupAlert)) !== "deleted"
+      ? [setupAlert, ...warnings]
+      : warnings;
+  return alerts.map((warning) => ({
+    warning,
+    status: alertStatus(getWarningReview(dashboard, warning)),
+    setup: warning === setupAlert ? issue?.kind : undefined,
+  }));
+}
+
+export const openAlertCount = (dashboard: Dashboard) =>
+  dashboardAlerts(dashboard).filter(({ status }) => status === "open").length;
 
 const dateLabel = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",

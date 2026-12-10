@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   Dashboard,
   DataSource,
   Warning,
   WarningReview,
 } from "../domain/models";
-import { getWarningReview } from "../domain/warningReviews";
-import { dashboardReview, formatPeriod } from "../domain/dashboardReview";
+import { getWarningReview, type AlertAction } from "../domain/warningReviews";
+import { dashboardAlerts, formatPeriod } from "../domain/dashboardReview";
+import { AlertActions } from "../components/AlertActions";
 import {
   playInterfaceSound,
   prepareInterfaceSound,
@@ -416,6 +417,7 @@ export function AlertsView({
   onRecover,
   onReviewSource,
   onSaveReview,
+  onManageAlert,
 }: {
   dashboards: Dashboard[];
   onRecover: (dashboard: Dashboard, kind: "source" | "mapping") => void;
@@ -425,116 +427,153 @@ export function AlertsView({
     warning: Warning,
     review: WarningReview,
   ) => void;
+  onManageAlert: (
+    dashboard: Dashboard,
+    warning: Warning,
+    action: AlertAction,
+  ) => void;
 }) {
   const [selected, setSelected] = useState<{
     dashboardId: string;
     warningId: string;
   } | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const rank = { high: 0, medium: 1, low: 2 };
-  const reviews = dashboards.map((dashboard) => ({
-    dashboard,
-    ...dashboardReview(dashboard),
-  }));
-  const setupAlerts = reviews.filter(({ issue }) => issue !== null);
-  const warnings = reviews
-    .flatMap(({ dashboard, warnings }) =>
-      warnings.map((warning) => ({ dashboard, warning })),
+  const alerts = dashboards
+    .flatMap((dashboard) =>
+      dashboardAlerts(dashboard).map((alert) => ({ dashboard, ...alert })),
     )
     .sort((a, b) => rank[a.warning.priority] - rank[b.warning.priority]);
-  const active = warnings.find(
+  const current = alerts.filter(({ status }) => status !== "resolved");
+  const resolved = alerts.filter(({ status }) => status === "resolved");
+  const openCount = current.filter(({ status }) => status === "open").length;
+  const reviewedCount = current.length - openCount;
+  const active = alerts.find(
     ({ dashboard, warning }) =>
       dashboard.id === selected?.dashboardId &&
       warning.id === selected.warningId,
   );
-  const openCount =
-    setupAlerts.length +
-    warnings.filter(
-      ({ dashboard, warning }) =>
-        !getWarningReview(dashboard, warning)?.reviewedAt,
-    ).length;
-  const reviewedCount = setupAlerts.length + warnings.length - openCount;
+  const selectionRemoved = Boolean(selected && !active);
+  useEffect(() => {
+    if (selectionRemoved) setSelected(null);
+  }, [selectionRemoved]);
+
+  function renderAlert({
+    dashboard,
+    warning,
+    status,
+    setup,
+  }: (typeof alerts)[number]) {
+    const badge =
+      status === "resolved"
+        ? "Resolved"
+        : setup
+          ? "Setup needed"
+          : `${warning.priority} priority${status === "reviewed" ? " · Reviewed" : ""}`;
+    return (
+      <article
+        className="panel alert-card"
+        key={`${dashboard.id}-${warning.id}`}
+      >
+        <header>
+          <Badge
+            status={
+              status === "resolved"
+                ? "on-track"
+                : setup
+                  ? undefined
+                  : warning.priority === "high"
+                    ? "critical"
+                    : "watch"
+            }
+          >
+            {badge}
+          </Badge>
+          <h2>{warning.title}</h2>
+          <p className="alert-scope">
+            {dashboard.name}
+            {!setup && ` · ${formatPeriod(dashboard.dateRange)}`}
+          </p>
+        </header>
+        <p>{warning.explanation}</p>
+        <div className="actions alert-card-actions">
+          <button
+            className="secondary"
+            onClick={() => {
+              if (setup) onRecover(dashboard, setup);
+              else
+                setSelected({
+                  dashboardId: dashboard.id,
+                  warningId: warning.id,
+                });
+            }}
+          >
+            {setup === "source"
+              ? "Add data source"
+              : setup === "mapping"
+                ? "Review mappings"
+                : "Review warning"}{" "}
+            <Icon name="arrow" />
+          </button>
+          <AlertActions
+            resolved={status === "resolved"}
+            onAction={(action) => {
+              onManageAlert(dashboard, warning, action);
+              if (action !== "delete")
+                requestAnimationFrame(() =>
+                  title.current?.focus({ preventScroll: true }),
+                );
+            }}
+          />
+        </div>
+      </article>
+    );
+  }
+
   return (
-    <div className="stack">
+    <div className="stack alerts-page">
       <header className="page-heading">
-        <p className="eyebrow">Important changes</p>
-        <h1>Alerts</h1>
+        <h1 ref={title} tabIndex={-1}>
+          Alerts
+        </h1>
         <p className="subtitle">
-          Review changes and track follow-ups across your dashboards.
+          Review changes and follow-ups across your dashboards.
+        </p>
+        <p className="alert-tally">
+          {openCount} open {openCount === 1 ? "alert" : "alerts"}
+          {reviewedCount > 0 && ` · ${reviewedCount} reviewed`}
+          {resolved.length > 0 && ` · ${resolved.length} resolved`}
         </p>
       </header>
-      <p>
-        {openCount} open {openCount === 1 ? "alert" : "alerts"}
-        {reviewedCount > 0 && ` · ${reviewedCount} reviewed`}
-      </p>
-      {!warnings.length && !setupAlerts.length && (
-        <section className="panel">
-          <h2>No warnings to review</h2>
+      {current.length ? (
+        <div className="alert-list">{current.map(renderAlert)}</div>
+      ) : (
+        <section className="panel alert-empty">
+          <h2>No alerts in this queue</h2>
           <p>
-            Create a dashboard or adjust its reporting period to evaluate your
-            selected targets.
+            {resolved.length
+              ? "Open Resolved alerts to see past decisions or reopen an alert."
+              : "New alerts will appear here as your dashboards flag changes."}
           </p>
         </section>
       )}
-      {setupAlerts.map(
-        ({ dashboard, issue }) =>
-          issue && (
-            <article className="panel stack" key={dashboard.id}>
-              <Badge>Setup needed</Badge>
-              <h2>
-                {issue.kind === "source"
-                  ? "Add a data source"
-                  : "Review field mappings"}
-              </h2>
-              <p>
-                {dashboard.name} · {issue.count}{" "}
-                {issue.count === 1 ? "KPI needs" : "KPIs need"}{" "}
-                {issue.kind === "source" ? "a source" : "confirmed fields"}.
-              </p>
-              <button
-                className="secondary"
-                onClick={() => onRecover(dashboard, issue.kind)}
-              >
-                {issue.kind === "source"
-                  ? "Add data source"
-                  : "Review mappings"}{" "}
-                <Icon name="arrow" />
-              </button>
-            </article>
-          ),
+      {resolved.length > 0 && (
+        <details className="alert-archive">
+          <summary>
+            Resolved alerts <span>{resolved.length}</span>
+          </summary>
+          <div className="alert-list">{resolved.map(renderAlert)}</div>
+        </details>
       )}
-      {warnings.map(({ dashboard: d, warning: w }) => (
-        <article className="panel stack" key={`${d.id}-${w.id}`}>
-          <Badge
-            status={
-              w.priority === "high"
-                ? "critical"
-                : w.priority === "medium"
-                  ? "watch"
-                  : "unavailable"
-            }
-          >
-            {w.priority} priority
-            {getWarningReview(d, w)?.reviewedAt && " · Reviewed"}
-          </Badge>
-          <h2>{w.title}</h2>
-          <p>{w.explanation}</p>
-          <p>
-            {d.name} · {d.dateRange.start} – {d.dateRange.end}
-          </p>
-          <button
-            className="secondary"
-            onClick={() => setSelected({ dashboardId: d.id, warningId: w.id })}
-          >
-            Review warning <Icon name="arrow" />
-          </button>
-        </article>
-      ))}
       {active && (
         <WarningDetails
           warning={active.warning}
           review={getWarningReview(active.dashboard, active.warning)}
           onSaveReview={(review) =>
             onSaveReview(active.dashboard, active.warning, review)
+          }
+          onManageAlert={(action) =>
+            onManageAlert(active.dashboard, active.warning, action)
           }
           onClose={() => setSelected(null)}
           onReviewSource={onReviewSource}
