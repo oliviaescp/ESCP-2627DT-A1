@@ -133,6 +133,24 @@ export type WarningReview = {
   resolvedAt?: string;
   deletedAt?: string;
 };
+export type DecisionOutcome = "approve" | "override" | "defer";
+export type DecisionEntry = {
+  id: string;
+  outcome: DecisionOutcome;
+  rationale: string;
+  recordedAt: string;
+  goal: string;
+  reportingPeriod: DateRange;
+  comparisonPeriod: DateRange;
+  filters: DashboardFilters;
+  includesSample?: boolean;
+  evidence?: {
+    name: string;
+    value: number;
+    unit: KpiResult["unit"];
+    sources: SourceReference[];
+  };
+};
 export type Draft = {
   context: UserContext;
   assumptions: Assumption[];
@@ -149,6 +167,7 @@ export type Dashboard = Draft & {
   kpiResults: KpiResult[];
   warnings: Warning[];
   warningReviews?: Record<string, WarningReview>;
+  decisions?: DecisionEntry[];
   createdAt: string;
   updatedAt: string;
   chartType: "line" | "bar";

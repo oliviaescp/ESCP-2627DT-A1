@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { scenarioLabel } from "../domain/businessTemplates";
 
 import type {
   Dashboard,
   DateRange,
+  DecisionEntry,
   GuideLesson,
   KpiResult,
   SourceReference,
@@ -19,6 +20,7 @@ import { Icon } from "../components/Icon";
 import { Badge } from "../components/Badge";
 import { BusinessSummary } from "./BusinessSummary";
 import { DashboardFilters } from "./DashboardFilters";
+import { DecisionLog, RecordDecision } from "./DecisionLog";
 import {
   alertStatus,
   getWarningReview,
@@ -422,6 +424,7 @@ export function DashboardView({
   onUpdate,
   onReviewSource,
   onSaveReview,
+  onRecordDecision,
   onManageAlert,
   onGuideHelp,
 }: {
@@ -432,12 +435,15 @@ export function DashboardView({
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
   onSaveReview?: (warning: Warning, review: WarningReview) => void;
+  onRecordDecision?: (entry: DecisionEntry) => void;
   onManageAlert?: (warning: Warning, action: AlertAction) => void;
   onGuideHelp?: (lesson: GuideLesson) => void;
 }) {
   const [detail, setDetail] = useState<KpiResult | null>(null),
     [warning, setWarning] = useState<Warning | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [decisionEvidence, setDecisionEvidence] = useState<string | null>(null);
+  const decisionLog = useRef<HTMLDetailsElement>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const {
     phase: analysisPhase,
@@ -512,14 +518,6 @@ export function DashboardView({
       </button>
     </>
   );
-  const sampleLabel =
-    dashboard.sources.length === 0
-      ? "No sources"
-      : dashboard.sources.every((s) => s.isSample)
-        ? "Sample data"
-        : dashboard.sources.some((s) => s.isSample)
-          ? "Mixed sample & local"
-          : "Local uploads";
   const cards = (
     <div className="kpi-grid">
       {dashboard.kpiResults.map((k) => {
@@ -585,7 +583,6 @@ export function DashboardView({
             {scenarioLabel(dashboard.context)} dashboard
           </p>
           <h1>{dashboard.name}</h1>
-          <p className="subtitle">{dashboard.context.goal}</p>
         </div>
         <div className="actions dashboard-action-row">{actions}</div>
         <details
@@ -604,10 +601,23 @@ export function DashboardView({
           <div className="dashboard-more-menu">{actions}</div>
         </details>
       </header>
+      <BusinessSummary
+        dashboard={dashboard}
+        onReviewKpi={setDetail}
+        onReviewWarning={setWarning}
+        onRecordDecision={(evidence) => setDecisionEvidence(evidence?.id ?? "")}
+        onViewDecision={() => {
+          if (!decisionLog.current) return;
+          decisionLog.current.open = true;
+          decisionLog.current
+            .querySelector("summary")
+            ?.focus({ preventScroll: true });
+          decisionLog.current.scrollIntoView({ block: "start" });
+        }}
+      />
       <DashboardFilters
         dashboard={dashboard}
         onUpdate={applyView}
-        sourceLabel={sampleLabel}
         open={filterOpen}
         onOpenChange={setFilterOpen}
         changedKpis={changed?.size}
@@ -623,19 +633,9 @@ export function DashboardView({
           </span>
         )}
       </p>
-      {!noValues && (
-        <BusinessSummary
-          dashboard={dashboard}
-          onReviewKpi={setDetail}
-          onReviewWarning={setWarning}
-        />
-      )}
       <section aria-labelledby="performance-heading">
         <div className="section-heading">
           <h2 id="performance-heading">Key performance</h2>
-          <small className="dashboard-updated">
-            Updated {new Date(dashboard.updatedAt).toLocaleString()}
-          </small>
         </div>
         {noValues && (
           <div className="panel dashboard-recovery">
@@ -736,9 +736,10 @@ export function DashboardView({
         {!issue && (
           <Suspense
             fallback={
-              <p className="panel trend-loading" role="status">
-                Loading trends…
-              </p>
+              <div className="panel trend-loading" role="status">
+                <span>Loading trends…</span>
+                <span className="trend-skeleton" aria-hidden="true" />
+              </div>
             }
           >
             <TrendChart
@@ -788,6 +789,7 @@ export function DashboardView({
           </section>
         )}
       </div>
+      <DecisionLog ref={decisionLog} entries={dashboard.decisions ?? []} />
       {dashboard.assumptions.length > 0 && (
         <details className="panel">
           <summary>Decision and assumptions</summary>
@@ -835,6 +837,22 @@ export function DashboardView({
         <ReviewExport
           dashboard={dashboard}
           onClose={() => setExportOpen(false)}
+        />
+      )}
+      {decisionEvidence !== null && (
+        <RecordDecision
+          dashboard={dashboard}
+          initialEvidence={decisionEvidence}
+          onClose={() => setDecisionEvidence(null)}
+          onSave={(entry) => {
+            if (onRecordDecision) onRecordDecision(entry);
+            else
+              onUpdate({
+                ...dashboard,
+                decisions: [entry, ...(dashboard.decisions ?? [])],
+              });
+            setDecisionEvidence(null);
+          }}
         />
       )}
       {analysisPhase !== null && (

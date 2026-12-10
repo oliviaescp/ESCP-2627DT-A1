@@ -2,14 +2,17 @@ import { createPortal } from "react-dom";
 import { Sheet } from "../components/Sheet";
 import { Icon } from "../components/Icon";
 import { formatMetric } from "../domain/calculations";
-import { activeFilters, filterLabel } from "../domain/filters";
+import { activeFilters, describeFilters, filterLabel } from "../domain/filters";
 import type { Dashboard } from "../domain/models";
 import { getWarningReview } from "../domain/warningReviews";
 import {
   comparisonChange,
   dashboardReview,
+  formatPeriod,
+  samePeriod,
   targetPresentation,
 } from "../domain/dashboardReview";
+import { decisionLabels } from "./DecisionLog";
 
 const shorten = (text: string, max: number) => {
   const clean = text.trim().replace(/\s+/g, " ");
@@ -45,6 +48,15 @@ export function ReviewExport({
     )
     .slice(0, 3);
   const filters = activeFilters(dashboard.filters);
+  const decision = dashboard.decisions?.[0];
+  const decisionSources = [
+    ...new Set(decision?.evidence?.sources.map(({ sourceName }) => sourceName)),
+  ];
+  const decisionUsesDifferentView =
+    decision &&
+    (!samePeriod(decision.reportingPeriod, dashboard.dateRange) ||
+      !samePeriod(decision.comparisonPeriod, dashboard.comparisonPeriod) ||
+      describeFilters(decision.filters) !== describeFilters(dashboard.filters));
   const filterSummary = filters
     .map(({ field, values }) => {
       const visible = values.slice(0, 3).map((value) => shorten(value, 22));
@@ -84,14 +96,15 @@ export function ReviewExport({
         <header>
           <p className="eyebrow">
             dAIshi · Dashboard review
-            {dashboard.sources.some((source) => source.isSample)
+            {decision?.includesSample ||
+            dashboard.sources.some((source) => source.isSample)
               ? " · Includes sample data"
               : ""}
           </p>
           <h2>{shorten(dashboard.name, 100)}</h2>
           <p>
-            <strong>Decision</strong>{" "}
-            {shorten(dashboard.context.goal, 190) || "No decision recorded"}
+            <strong>Decision goal</strong>{" "}
+            {shorten(dashboard.context.goal, 190) || "No goal recorded"}
           </p>
         </header>
         <dl className="review-context">
@@ -113,6 +126,36 @@ export function ReviewExport({
             <dd>{shorten(filterSummary, 220) || "All records"}</dd>
           </div>
         </dl>
+        {decision && (
+          <section aria-label="Recorded decision">
+            <h3>Recorded decision</h3>
+            <p>
+              <strong>{decisionLabels[decision.outcome]}</strong> ·{" "}
+              <time dateTime={decision.recordedAt}>
+                {new Date(decision.recordedAt).toLocaleDateString()}
+              </time>
+            </p>
+            <p>{decision.rationale}</p>
+            {(decisionUsesDifferentView ||
+              decision.goal !== dashboard.context.goal) && (
+              <p>
+                {decision.goal !== dashboard.context.goal &&
+                  `${shorten(decision.goal, 120)} · `}
+                {formatPeriod(decision.reportingPeriod)} vs{" "}
+                {formatPeriod(decision.comparisonPeriod)} ·{" "}
+                {shorten(describeFilters(decision.filters), 100)}
+              </p>
+            )}
+            {decision.evidence && (
+              <p>
+                {decision.evidence.name}:{" "}
+                {formatMetric(decision.evidence.value, decision.evidence.unit)}
+                {decisionSources.length > 0 &&
+                  ` · ${shorten(decisionSources.join(", "), 100)}`}
+              </p>
+            )}
+          </section>
+        )}
         <section>
           <h3>Key findings</h3>
           {kpis.length ? (

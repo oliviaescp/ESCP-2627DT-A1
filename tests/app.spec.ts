@@ -551,7 +551,9 @@ test("local CSV and XLSX uploads calculate real values and reject invalid files"
     page.getByRole("heading", { name: "Northstar Kitchen", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".kpi-card").first()).toContainText("€1.2K");
-  await expect(page.locator(".context-card")).toContainText("Local uploads");
+  await expect(page.getByRole("region", { name: "AI summary" })).toContainText(
+    "Local uploads",
+  );
   // A separate CSV journey verifies the second parser and zero-denominator state.
   await page
     .getByRole("button", { name: "Create dashboard", exact: true })
@@ -1102,9 +1104,9 @@ test("manual dates set the first reporting month and replaced columns are sugges
     .locator(".kpi-card")
     .filter({ hasText: "Monthly revenue" });
   await expect(revenue).toContainText("€5K");
-  await expect(
-    page.getByRole("region", { name: "Dashboard view settings" }),
-  ).toContainText("Aug 2026");
+  await expect(page.getByRole("region", { name: "AI summary" })).toContainText(
+    "Aug 2026",
+  );
 
   await page.getByRole("link", { name: "Sources", exact: true }).click();
   await page
@@ -1329,9 +1331,11 @@ test("revenue growth has a history chart and the freshness threshold applies whe
   await expect(
     page.getByRole("img", { name: /Revenue growth monthly trend/ }),
   ).toBeVisible();
-  await page.getByText("Trend values and data notes", { exact: true }).click();
+  await page.getByRole("button", { name: "Table", exact: true }).click();
   await expect(
-    page.getByText("Revenue growth: 3.3%", { exact: true }),
+    page
+      .getByRole("table", { name: "Revenue growth monthly values" })
+      .getByRole("cell", { name: "3.3%", exact: true }),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Settings", exact: true }).click();
@@ -1404,6 +1408,115 @@ test("the saved dashboard library finds a view and recovers from an empty search
   );
 });
 
+test("records a scoped decision and keeps it available in the log and review export", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Consulting sample", exact: true })
+    .click();
+  const summary = page.getByRole("region", { name: "AI summary" });
+  await expect(summary).toContainText(
+    "Improve delivery while maintaining team capacity",
+  );
+  await expect(summary).toContainText("4 of 4 KPIs available");
+  await page
+    .getByRole("button", { name: "Dates and filters", exact: true })
+    .click();
+  await page.getByRole("checkbox", { name: "Atlas", exact: true }).check();
+  await page
+    .getByRole("button", { name: "Apply to dashboard", exact: true })
+    .click();
+  await expect(summary).toContainText("€49K");
+  await summary
+    .getByRole("button", { name: "Record decision", exact: true })
+    .click();
+  const record = page.getByRole("dialog", { name: "Record decision" });
+  await record.getByRole("radio", { name: "Defer", exact: true }).check();
+  await record
+    .getByRole("combobox", { name: "Supporting KPI (optional)" })
+    .selectOption({ label: "Project revenue" });
+  const reason = record.getByRole("textbox", { name: "Rationale (required)" });
+  const save = record.getByRole("button", {
+    name: "Save decision",
+    exact: true,
+  });
+  await save.click();
+  await expect(record.getByRole("alert")).toContainText("Add a rationale");
+  await expect(reason).toBeFocused();
+  await expect(
+    record.getByRole("radio", { name: "Defer", exact: true }),
+  ).toBeChecked();
+  await reason.fill("Check project costs before committing more capacity.");
+  await save.click();
+  await expect(
+    page.getByText("Decision saved.", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Reset view", exact: true }).click();
+  await expect(summary).toContainText("€109K");
+  await page.reload();
+  const log = page.locator(".decision-log");
+  await page
+    .getByRole("button", { name: "View decision log · Deferred" })
+    .click();
+  await expect(log.locator("summary").first()).toBeFocused();
+  await expect(log).toContainText("Deferred");
+  await expect(log).toContainText(
+    "Check project costs before committing more capacity.",
+  );
+  await expect(log).toContainText("Project: Atlas");
+  await log.locator(".decision-evidence summary").click();
+  await expect(log).toContainText("consulting_fictional_2026.csv");
+  await page.locator(".dashboard-mobile-actions summary").click();
+  await page
+    .getByRole("button", { name: "Export review", exact: true })
+    .click();
+  const exportDecision = page.getByRole("region", {
+    name: "Recorded decision",
+  });
+  await expect(exportDecision).toContainText("Deferred");
+  await expect(exportDecision).toContainText("Project: Atlas");
+  await expect(exportDecision).toContainText("consulting_fictional_2026.csv");
+});
+
+test("navigation sets the title and heading focus and recovers from missing pages", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await settings.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle("Settings · dAIshi");
+  await expect(
+    page.getByRole("heading", { name: "Settings", level: 1 }),
+  ).toBeFocused();
+  await expect(settings).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).toHaveTitle("Overview · dAIshi");
+  await expect(
+    page.getByRole("heading", { name: "Welcome to dAIshi." }),
+  ).toBeFocused();
+  await page.goForward();
+  await expect(
+    page.getByRole("heading", { name: "Settings", level: 1 }),
+  ).toBeFocused();
+  await page.goto("/#/unrecognized");
+  await expect(page).toHaveTitle("Page not found · dAIshi");
+  await expect(
+    page.getByRole("heading", { name: "Page not found", level: 1 }),
+  ).toBeFocused();
+  await page.goto("/#/dashboards/unknown-id");
+  await expect(
+    page.getByRole("heading", { name: "Dashboard unavailable" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Go to Overview" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Welcome to dAIshi." }),
+  ).toBeVisible();
+});
+
 for (const viewport of [
   { width: 390, height: 664 },
   { width: 1440, height: 900 },
@@ -1447,29 +1560,15 @@ for (const viewport of [
     await expect(
       card.getByRole("button", { name: "Resolve alert", exact: true }),
     ).toBeVisible();
-    const confirmation = page.getByRole("dialog", {
-      name: "Delete this alert?",
-    });
     await card
-      .getByRole("button", { name: "Delete alert", exact: true })
-      .click();
-    await confirmation
-      .getByRole("button", { name: "Keep alert", exact: true })
-      .click();
-    await expect(card).toBeVisible();
-    await card
-      .getByRole("button", { name: "Delete alert", exact: true })
-      .click();
-    await confirmation
       .getByRole("button", { name: "Delete alert", exact: true })
       .click();
     await expect(card).toHaveCount(0);
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await expect(undo).toBeFocused();
+    await undo.press("Enter");
     await expect(card).toBeVisible();
     await card
-      .getByRole("button", { name: "Delete alert", exact: true })
-      .click();
-    await confirmation
       .getByRole("button", { name: "Delete alert", exact: true })
       .click();
     await expect(

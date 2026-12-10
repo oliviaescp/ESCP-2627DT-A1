@@ -16,7 +16,7 @@ import {
 import type { Dashboard, DateRange, KpiResult } from "../domain/models";
 import { calculateKpi, formatMetric } from "../domain/calculations";
 import { formatPeriod } from "../domain/dashboardReview";
-import { getMonthRanges } from "../domain/sampleScenarios";
+import { getMonthRanges, reportingMonthLabel } from "../domain/sampleScenarios";
 import { Icon } from "../components/Icon";
 import { PeriodComparison, type EvidencePeriod } from "./PeriodComparison";
 import { monthlyGrowth, monthlyTrendRows } from "../domain/trendHistory";
@@ -34,6 +34,7 @@ export default function TrendChart({
 }) {
   const [metricId, setMetricId] = useState("revenue");
   const [comparing, setComparing] = useState(false);
+  const [tableView, setTableView] = useState(false);
   const info = useMemo(() => {
     const defs = dashboard.definitions.filter(
       (definition) => definition.requiredInputs.length,
@@ -112,6 +113,19 @@ export default function TrendChart({
   const scopedResult = dashboard.kpiResults.find(
     (kpi) => kpi.kpiId === selected.id,
   );
+  const measured = data.filter(({ value }) => value !== undefined);
+  const first = measured[0];
+  const last = measured.at(-1);
+  const movement =
+    last?.value !== undefined && first?.value !== undefined
+      ? last.value - first.value
+      : undefined;
+  const takeaway =
+    last?.value === undefined
+      ? "No monthly values available."
+      : measured.length === 1
+        ? `${selected.name} was ${formatMetric(last.value, selected.unit, true)} in ${reportingMonthLabel.format(new Date(last.date))}.`
+        : `${selected.name} ${!movement ? "held steady at" : movement > 0 ? "rose to" : "fell to"} ${formatMetric(last.value, selected.unit, true)} by ${reportingMonthLabel.format(new Date(last.date))}.`;
   const monthRoles = (date: string) => {
     const monthEnd = getMonthRanges(date).dateRange.end;
     const overlaps = (period: DateRange) =>
@@ -135,16 +149,33 @@ export default function TrendChart({
       <XAxis
         dataKey="date"
         tick={{ fontSize: 11, fill: "var(--muted)" }}
-        tickFormatter={(d) => String(d).slice(0, 7)}
+        tickFormatter={(value: string) => {
+          const month = value.slice(0, 7);
+          if (!comparing) return month;
+          const { reporting, comparison } = monthRoles(value);
+          if (reporting && comparison) return `${month} R/C`;
+          if (reporting) return `${month} R`;
+          if (comparison) return `${month} C`;
+          return month;
+        }}
         tickLine={false}
         axisLine={false}
+        minTickGap={16}
       />
       <YAxis
-        width={48}
+        width={54}
         tick={{ fontSize: 10, fill: "var(--muted)" }}
         tickFormatter={(v) => formatMetric(Number(v), selected.unit, true)}
         tickLine={false}
         axisLine={false}
+        domain={
+          dashboard.chartType === "bar"
+            ? [
+                (min: number) => Math.min(0, min),
+                (max: number) => Math.max(0, max),
+              ]
+            : undefined
+        }
       />
       <Tooltip
         formatter={(v) => formatMetric(Number(v), selected.unit)}
@@ -160,7 +191,13 @@ export default function TrendChart({
           y={monthlyTarget}
           ifOverflow="extendDomain"
           stroke="var(--green)"
-          strokeDasharray="3 3"
+          strokeDasharray="1 3"
+          label={{
+            value: "Target",
+            fill: "var(--green)",
+            position: "insideTopRight",
+            fontSize: 11,
+          }}
         />
       )}
     </>
@@ -170,6 +207,7 @@ export default function TrendChart({
       <div className="section-heading trend-heading">
         <div>
           <h2>{hasCost ? "Revenue & cost trend" : `${selected.name} trend`}</h2>
+          <strong className="trend-takeaway">{takeaway}</strong>
           <p>Monthly values · {formatPeriod(range)}</p>
         </div>
         {scopedResult && (
@@ -198,21 +236,45 @@ export default function TrendChart({
               ))}
           </select>
         </label>
-        <label className="field">
-          Chart style
-          <select
-            value={dashboard.chartType}
-            onChange={(e) =>
-              onUpdate({
-                ...dashboard,
-                chartType: e.target.value as Dashboard["chartType"],
-              })
-            }
+        {!tableView && (
+          <label className="field">
+            Chart style
+            <select
+              value={dashboard.chartType}
+              onChange={(e) =>
+                onUpdate({
+                  ...dashboard,
+                  chartType: e.target.value as Dashboard["chartType"],
+                })
+              }
+            >
+              <option value="line">Line chart</option>
+              <option value="bar">Bar chart</option>
+            </select>
+          </label>
+        )}
+        <div
+          className="trend-view-switch"
+          role="group"
+          aria-label="Trend display"
+        >
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={!tableView}
+            onClick={() => setTableView(false)}
           >
-            <option value="line">Line chart</option>
-            <option value="bar">Bar chart</option>
-          </select>
-        </label>
+            Chart
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={tableView}
+            onClick={() => setTableView(true)}
+          >
+            Table
+          </button>
+        </div>
       </div>
       {comparing && scopedResult && (
         <PeriodComparison
@@ -222,33 +284,89 @@ export default function TrendChart({
           onEvidence={(period) => onEvidence(scopedResult, period)}
         />
       )}
-      <p className="legend">
-        {selected.name}
-        {hasCost &&
-          (dashboard.chartType === "line"
-            ? " · Food cost (dashed amber)"
-            : " · Food cost (amber)")}
-        {monthlyTarget !== undefined && " · Target (green)"}
-      </p>
-      {comparing && data.length > 0 && (
+      {!tableView && (
+        <p className="legend trend-legend">
+          {selected.name}
+          {hasCost &&
+            (dashboard.chartType === "line"
+              ? " · Food cost (dashed amber)"
+              : " · Food cost (amber)")}
+          {monthlyTarget !== undefined && " · Dotted line: target"}
+        </p>
+      )}
+      {!tableView && comparing && data.length > 0 && (
         <p className="comparison-legend">
           <span>
-            <i className="reporting-marker" /> Reporting months
+            <i className="reporting-marker" /> R · Reporting months
           </span>
           <span>
-            <i className="comparison-marker" /> Comparison months
+            <i className="comparison-marker" /> C · Comparison months
           </span>
         </p>
       )}
-      {data.some((row) => row.value !== undefined || row.cost !== undefined) ? (
+      {tableView && data.length > 0 ? (
         <div
-          style={{ width: "100%", height: 220, minWidth: 0, overflow: "clip" }}
+          className="table-wrap trend-table"
+          tabIndex={0}
+          role="region"
+          aria-label="Scrollable monthly trend values"
+        >
+          <table>
+            <caption className="sr-only">
+              {selected.name} monthly values
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Month</th>
+                <th scope="col">{selected.name}</th>
+                {hasCost && <th scope="col">Food cost</th>}
+                {monthlyTarget !== undefined && <th scope="col">Target</th>}
+                {comparing && <th scope="col">Period</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((row) => {
+                const { reporting, comparison } = monthRoles(row.date);
+                return (
+                  <tr key={row.date}>
+                    <th scope="row">{row.date.slice(0, 7)}</th>
+                    <td>{formatMetric(row.value, selected.unit)}</td>
+                    {hasCost && <td>{formatMetric(row.cost, "currency")}</td>}
+                    {monthlyTarget !== undefined && (
+                      <td>{formatMetric(monthlyTarget, selected.unit)}</td>
+                    )}
+                    {comparing && (
+                      <td>
+                        {reporting && comparison
+                          ? "Both"
+                          : reporting
+                            ? "Reporting"
+                            : comparison
+                              ? "Comparison"
+                              : "—"}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : data.some(
+          (row) => row.value !== undefined || row.cost !== undefined,
+        ) ? (
+        <div
+          className="trend-plot"
           aria-label={`${selected.name} monthly trend. Supporting values follow.`}
           role="img"
         >
           <ResponsiveContainer width="100%" height="100%">
             {dashboard.chartType === "bar" ? (
-              <BarChart data={data} accessibilityLayer={false}>
+              <BarChart
+                data={data}
+                accessibilityLayer={false}
+                margin={{ top: 20, right: 12, bottom: 0, left: 0 }}
+              >
                 {common}
                 <Bar
                   isAnimationActive={false}
@@ -257,9 +375,18 @@ export default function TrendChart({
                   fill="var(--accent)"
                 >
                   {comparing &&
-                    data.map(({ date }) => (
-                      <Cell key={date} fill={comparisonInk(date)} />
-                    ))}
+                    data.map(({ date }) => {
+                      const { comparison } = monthRoles(date);
+                      return (
+                        <Cell
+                          key={date}
+                          fill={comparisonInk(date)}
+                          fillOpacity={comparison ? 0.3 : 1}
+                          stroke={comparison ? "var(--ink)" : undefined}
+                          strokeDasharray={comparison ? "3 2" : undefined}
+                        />
+                      );
+                    })}
                 </Bar>
                 {hasCost && (
                   <Bar
@@ -271,7 +398,11 @@ export default function TrendChart({
                 )}
               </BarChart>
             ) : (
-              <LineChart data={data} accessibilityLayer={false}>
+              <LineChart
+                data={data}
+                accessibilityLayer={false}
+                margin={{ top: 20, right: 12, bottom: 0, left: 0 }}
+              >
                 {common}
                 <Line
                   isAnimationActive={false}
@@ -295,10 +426,10 @@ export default function TrendChart({
                             y={value}
                             fill={comparisonInk(date)}
                             stroke={
-                              reporting && comparison
-                                ? "var(--ink)"
-                                : "var(--surface)"
+                              comparison ? "var(--ink)" : "var(--surface)"
                             }
+                            strokeWidth={comparison ? 2 : 1}
+                            fillOpacity={comparison && !reporting ? 0.15 : 1}
                             r={5}
                           />,
                         ]
@@ -332,28 +463,16 @@ export default function TrendChart({
             ? "Highlighted months overlap the selected periods. The comparison uses the exact date ranges above."
             : "Chart shows the available source history. Targets apply to their configured period length."}
       </p>
-      <details>
-        <summary>Trend values and data notes</summary>
-        <div className="stack">
-          {data.map((row) => (
-            <div className="notice" key={row.date}>
-              <strong>{row.date}</strong>
-              <p>
-                {selected.name}:{" "}
-                {row.value === undefined
-                  ? "No value for this month"
-                  : formatMetric(row.value, selected.unit)}
-              </p>
-              {hasCost && (
-                <p>Food cost: {formatMetric(row.cost, "currency")}</p>
-              )}
-            </div>
-          ))}
-          {result.qualityNotes.map((note, i) => (
-            <p key={i}>{note}</p>
-          ))}
-        </div>
-      </details>
+      {result.qualityNotes.length > 0 && (
+        <details>
+          <summary>Trend data notes</summary>
+          <div className="stack">
+            {result.qualityNotes.map((note, i) => (
+              <p key={i}>{note}</p>
+            ))}
+          </div>
+        </details>
+      )}
     </section>
   );
 }

@@ -34,7 +34,7 @@ It has four practical advantages:
 - uploaded files remain in the user’s browser instead of being sent to a service;
 - the complete product flow can be demonstrated with sample data.
 
-The workspace is saved in the current browser. Users can move it to another browser with a validated JSON backup. Files and dashboards stay local throughout backup and restore.
+The workspace is saved in the current browser. Users can move it to another browser with a validated JSON backup. Files and dashboards stay local throughout backup and restore. Saved decisions embed the view and source references used at the time. The production build precaches the versioned app shell and static assets for offline reloads. New releases activate after the previous release’s tabs close.
 
 ### Why phone first
 

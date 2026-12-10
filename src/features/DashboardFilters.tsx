@@ -449,7 +449,6 @@ function FilterEditor({
 
 export function DashboardFilters({
   dashboard,
-  sourceLabel,
   onUpdate,
   open,
   onOpenChange,
@@ -457,7 +456,6 @@ export function DashboardFilters({
   onGuideHelp,
 }: {
   dashboard: Dashboard;
-  sourceLabel: string;
   onUpdate: (dashboard: Dashboard) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -495,9 +493,6 @@ export function DashboardFilters({
         samePeriod(dashboard.comparisonPeriod, preset.comparisonPeriod),
     )?.label ??
     `${showPeriod(dashboard.dateRange)} vs ${showPeriod(dashboard.comparisonPeriod)}`;
-  const results = dashboard.kpiResults.filter(
-    (result) => result.value !== undefined,
-  ).length;
   const changeView = (view: Partial<View>) => {
     onUpdate({ ...dashboard, ...view });
     if (!open) opener.current?.focus();
@@ -516,16 +511,8 @@ export function DashboardFilters({
     >
       <div className="view-bar">
         <div className="view-date">
-          <span>Reporting period</span>
-          <strong>{showPeriod(dashboard.dateRange)}</strong>
-        </div>
-        <div className="view-date view-date-secondary">
           <span>Compared with</span>
           <strong>{showPeriod(dashboard.comparisonPeriod)}</strong>
-        </div>
-        <div className="view-date view-date-secondary">
-          <span>Data source</span>
-          <strong>{sourceLabel}</strong>
         </div>
         <button
           className="secondary"
@@ -535,51 +522,42 @@ export function DashboardFilters({
           <Icon name="filter" /> Dates and filters
         </button>
       </div>
-      <div
-        className={
-          results === dashboard.kpiResults.length &&
-          !selected.length &&
-          !resetDates &&
-          !changedKpis
-            ? "view-summary view-summary--all-available"
-            : "view-summary"
-        }
-      >
-        <p className="view-count">
-          {results} of {dashboard.kpiResults.length} KPIs available
-          {selected.length
-            ? ` · ${selected.length} ${selected.length === 1 ? "field" : "fields"} filtered`
-            : ""}
-          {!!changedKpis && ` · ${changedKpis} updated`}
-        </p>
-        {(selected.length > 0 || resetDates) && (
-          <div className="actions" aria-label="Active filters">
-            {resetDates && (
+      {(selected.length > 0 || resetDates || !!changedKpis) && (
+        <div className="view-summary">
+          {!!changedKpis && (
+            <p className="view-count">
+              {changedKpis} {changedKpis === 1 ? "KPI" : "KPIs"} updated
+            </p>
+          )}
+          {(selected.length > 0 || resetDates) && (
+            <div className="actions" aria-label="Active filters">
+              {resetDates && (
+                <button
+                  className="filter-chip"
+                  aria-label={`Reset reporting and comparison dates: ${dateChipLabel}`}
+                  onClick={() => changeView(defaultDates)}
+                >
+                  <span>{dateChipLabel}</span> <Icon name="close" size={14} />
+                </button>
+              )}
+              <Chips
+                filters={dashboard.filters}
+                onRemove={(field, value) =>
+                  changeView({
+                    filters: toggleValue(dashboard.filters, field, value),
+                  })
+                }
+              />
               <button
-                className="filter-chip"
-                aria-label={`Reset reporting and comparison dates: ${dateChipLabel}`}
-                onClick={() => changeView(defaultDates)}
+                className="text-button"
+                onClick={() => changeView({ ...defaultDates, filters: {} })}
               >
-                <span>{dateChipLabel}</span> <Icon name="close" size={14} />
+                Reset view
               </button>
-            )}
-            <Chips
-              filters={dashboard.filters}
-              onRemove={(field, value) =>
-                changeView({
-                  filters: toggleValue(dashboard.filters, field, value),
-                })
-              }
-            />
-            <button
-              className="text-button"
-              onClick={() => changeView({ ...defaultDates, filters: {} })}
-            >
-              Reset view
-            </button>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+      )}
       {open && (
         <FilterEditor
           dashboard={dashboard}

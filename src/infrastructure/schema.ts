@@ -17,6 +17,8 @@ const timestamp = z.string().datetime();
 const dateRange = z
   .object({ start: isoDate, end: isoDate })
   .refine((value) => value.start <= value.end, "Start must precede end");
+const filters = z.record(z.string(), z.union([text, z.array(text)]));
+const metricUnit = z.enum(["number", "currency", "percentage", "hours"]);
 const context = z.object({
   industry: text,
   sector: text,
@@ -58,7 +60,7 @@ const definition = z
     ]),
     requiredInputs: z.array(text).max(50),
     formulaKey: text,
-    unit: z.enum(["number", "currency", "percentage", "hours"]),
+    unit: metricUnit,
     direction: z.enum(["higher-is-better", "lower-is-better"]),
     target: finite.optional(),
     warningThreshold: finite.min(0),
@@ -120,7 +122,7 @@ const result = z.object({
   id,
   kpiId: id,
   name: text,
-  unit: z.enum(["number", "currency", "percentage", "hours"]),
+  unit: metricUnit,
   value: finite.optional(),
   target: finite.optional(),
   variance: finite.optional(),
@@ -158,7 +160,7 @@ const draftObject = z.object({
   mappings: z.array(mapping).max(1000),
   dateRange,
   comparisonPeriod: dateRange,
-  filters: z.record(z.string(), z.union([text, z.array(text)])),
+  filters,
 });
 export const draftSchema: z.ZodType<Draft> = draftObject;
 export const dashboardSchema: z.ZodType<Dashboard> = draftObject.extend({
@@ -174,6 +176,29 @@ export const dashboardSchema: z.ZodType<Dashboard> = draftObject.extend({
         reviewedAt: timestamp.optional(),
         resolvedAt: timestamp.optional(),
         deletedAt: timestamp.optional(),
+      }),
+    )
+    .optional(),
+  decisions: z
+    .array(
+      z.object({
+        id,
+        outcome: z.enum(["approve", "override", "defer"]),
+        rationale: z.string().trim().min(1).max(400),
+        recordedAt: timestamp,
+        goal: text,
+        reportingPeriod: dateRange,
+        comparisonPeriod: dateRange,
+        filters,
+        includesSample: z.boolean().optional(),
+        evidence: z
+          .object({
+            name: text,
+            value: finite,
+            unit: metricUnit,
+            sources: z.array(reference),
+          })
+          .optional(),
       }),
     )
     .optional(),

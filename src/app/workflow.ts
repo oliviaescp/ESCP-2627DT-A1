@@ -126,6 +126,7 @@ export function buildDashboard(
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     warningReviews: existing?.warningReviews,
+    decisions: existing?.decisions,
     chartType: existing?.chartType ?? "line",
   };
 }

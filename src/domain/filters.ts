@@ -9,6 +9,14 @@ export function filterLabel(field: string) {
     .replace(/^./, (letter) => letter.toUpperCase());
 }
 
+export function describeFilters(filters: DashboardFilters) {
+  return (
+    activeFilters(filters)
+      .map(({ field, values }) => `${filterLabel(field)}: ${values.join(", ")}`)
+      .join(" · ") || "All records"
+  );
+}
+
 export function filterValues(value: DashboardFilters[string] | undefined) {
   if (Array.isArray(value)) return value.filter(Boolean);
   return value && value !== "*" ? [value] : [];

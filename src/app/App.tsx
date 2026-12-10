@@ -1,7 +1,13 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
-  NavLink,
-  Navigate,
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Link,
   Route,
   Routes,
   useNavigate,
@@ -21,6 +27,7 @@ import {
 } from "./workflow";
 import type {
   Dashboard,
+  DecisionEntry,
   Draft,
   GuideLesson,
   SampleScenario,
@@ -35,21 +42,68 @@ import {
 import { createDataSource, type ParsedFile } from "../infrastructure/parsers";
 import { Overview } from "../features/Overview";
 import { GuideHelp, QuickGuide } from "../features/QuickGuide";
-import { DashboardView } from "../features/DashboardView";
-import {
-  AlertsView,
-  SettingsView,
-  SourceDetails,
-  SourcesView,
-} from "../features/Management";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { DashboardProcessingDialog } from "../components/DashboardProcessing";
 import { useDashboardTask } from "./useDashboardTask";
 import { openAlertCount } from "../domain/dashboardReview";
 import { playInterfaceSound } from "../infrastructure/interfaceSound";
+import { OfflineNotice } from "./OfflineNotice";
 
 const Creation = lazy(() => import("../features/Creation"));
+const DashboardView = lazy(() =>
+  import("../features/DashboardView").then(({ DashboardView }) => ({
+    default: DashboardView,
+  })),
+);
+const loadManagement = () => import("../features/Management");
+const AlertsView = lazy(() =>
+  loadManagement().then(({ AlertsView }) => ({ default: AlertsView })),
+);
+const SettingsView = lazy(() =>
+  loadManagement().then(({ SettingsView }) => ({ default: SettingsView })),
+);
+const SourcesView = lazy(() =>
+  loadManagement().then(({ SourcesView }) => ({ default: SourcesView })),
+);
+const SourceDetails = lazy(() =>
+  loadManagement().then(({ SourceDetails }) => ({ default: SourceDetails })),
+);
+const pageTitles: Record<string, string> = {
+  "/": "Overview",
+  "/sources": "Data sources",
+  "/alerts": "Alerts",
+  "/settings": "Settings",
+  "/onboarding/context": "Dashboard setup",
+  "/onboarding/kpis": "Choose KPIs",
+  "/onboarding/upload": "Add data",
+  "/onboarding/mapping": "Review mappings",
+  "/onboarding/generating": "Build dashboard",
+};
+
+function MissingPage({ dashboard = false }: { dashboard?: boolean }) {
+  return (
+    <section className="panel stack missing-page">
+      <h1>{dashboard ? "Dashboard unavailable" : "Page not found"}</h1>
+      <p>
+        {dashboard
+          ? "This dashboard may have been deleted or saved in another browser. Open a dashboard on this device or restore a workspace backup."
+          : "Check the link or return to Overview to open a dashboard."}
+      </p>
+      <div className="actions">
+        <Link className="primary" to="/">
+          Go to Overview
+        </Link>
+        {dashboard && (
+          <Link className="secondary" to="/settings">
+            Restore a backup
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
   const { state, patch, persistPatch, storageMessage, clear, blocked } =
     useWorkspace();
@@ -65,10 +119,6 @@ export default function App() {
   );
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [alertToDelete, setAlertToDelete] = useState<{
-    dashboardId: string;
-    warning: Warning;
-  } | null>(null);
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState<{
     text: string;
@@ -80,16 +130,69 @@ export default function App() {
     path: string;
   } | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const main = useRef<HTMLElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const dashboardPath = /^\/dashboards\/([^/]+)$/.exec(location.pathname);
+  const routeDashboard = state.dashboards.find(
+    ({ id }) => id === dashboardPath?.[1],
+  );
+  const pageTitle =
+    pageTitles[location.pathname] ??
+    routeDashboard?.name ??
+    (dashboardPath ? "Dashboard unavailable" : "Page not found");
+  useEffect(() => {
+    document.title = `${pageTitle} · dAIshi`;
+  }, [pageTitle]);
+  const initialPath = useRef(location.pathname);
+  const focusHeading = () => {
+    const heading = [...(main.current?.querySelectorAll("h1") ?? [])].find(
+      (item) => item.getClientRects().length > 0,
+    );
+    if (!heading) return false;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    return document.activeElement === heading;
+  };
+  useEffect(() => {
+    if (location.pathname === initialPath.current) return;
+    initialPath.current = location.pathname;
+    if (location.pathname.startsWith("/onboarding/")) return;
+    const content = main.current;
+    if (!content) return;
+    const observer = new MutationObserver(() => {
+      if (focusHeading()) observer.disconnect();
+    });
+    const frame = requestAnimationFrame(() => {
+      if (!focusHeading())
+        observer.observe(content, {
+          childList: true,
+          subtree: true,
+          attributeFilter: ["style", "hidden"],
+        });
+    });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [location.pathname]);
   useLayoutEffect(() => {
     if (!location.pathname.startsWith("/onboarding/")) window.scrollTo(0, 0);
   }, [location.pathname]);
   useEffect(() => {
     if (!confirmation) return;
+    const frame = confirmation.undo
+      ? requestAnimationFrame(() =>
+          undoButton.current?.focus({ preventScroll: true }),
+        )
+      : undefined;
     const timer = window.setTimeout(
       () => setConfirmation(null),
       confirmation.undo ? 9000 : 4200,
     );
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   }, [confirmation]);
   useEffect(() => {
     setGuideHelp((help) => (help?.path === location.pathname ? help : null));
@@ -220,10 +323,7 @@ export default function App() {
     warning: Warning,
     action: AlertAction,
   ) => {
-    if (action === "delete") {
-      setAlertToDelete({ dashboardId: dashboard.id, warning });
-      return;
-    }
+    if (action === "delete") return deleteAlert(dashboard, warning);
     const prior = getWarningReview(dashboard, warning);
     const resolved = action === "resolve";
     const persisted = writeReview(
@@ -240,16 +340,10 @@ export default function App() {
       text: persisted ? text : `${text} This change is only in this tab.`,
     });
   };
-  const deleteAlert = () => {
-    if (!alertToDelete) return;
-    const target = state.dashboards.find(
-      ({ id }) => id === alertToDelete.dashboardId,
-    );
-    setAlertToDelete(null);
-    if (!target) return;
-    const key = warningReviewKey(target, alertToDelete.warning);
-    const prior = getWarningReview(target, alertToDelete.warning);
-    const persisted = writeReview(target.id, key, {
+  const deleteAlert = (dashboard: Dashboard, warning: Warning) => {
+    const key = warningReviewKey(dashboard, warning);
+    const prior = getWarningReview(dashboard, warning);
+    const persisted = writeReview(dashboard.id, key, {
       note: "",
       deletedAt: new Date().toISOString(),
     });
@@ -257,8 +351,23 @@ export default function App() {
       text: persisted
         ? "Alert deleted."
         : "Alert deleted in this tab. The browser could not save the change.",
-      undo: { dashboardId: target.id, key, prior },
+      undo: { dashboardId: dashboard.id, key, prior },
     });
+  };
+  const saveDecision = (dashboard: Dashboard, entry: DecisionEntry) => {
+    const persisted = persistPatch({
+      dashboards: state.dashboards.map((saved) =>
+        saved.id === dashboard.id
+          ? { ...saved, decisions: [entry, ...(saved.decisions ?? [])] }
+          : saved,
+      ),
+    });
+    setConfirmation({
+      text: persisted
+        ? "Decision saved."
+        : "Decision kept in this tab. The browser could not save it.",
+    });
+    if (persisted && state.interfaceSounds) void playInterfaceSound();
   };
   const update = (dashboard: Dashboard) =>
     patch(({ dashboards }) => ({
@@ -373,27 +482,30 @@ export default function App() {
             ["/sources", "database", "Sources"],
             ["/alerts", "bell", "Alerts"],
             ["/settings", "settings", "Settings"],
-          ].map(([path, icon, label]) => (
-            <NavLink
-              key={path}
-              to={path}
-              end={path === "/"}
-              className={({ isActive }) =>
-                isActive ||
-                (path === "/" && location.pathname.startsWith("/dashboards/"))
-                  ? "active"
-                  : ""
-              }
-            >
-              <span className="nav-icon">
-                <Icon name={icon as "grid"} />
-                {path === "/alerts" && count > 0 && (
-                  <span className="nav-count">{count}</span>
-                )}
-              </span>
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          ].map(([path, icon, label]) => {
+            const current =
+              path === location.pathname
+                ? "page"
+                : path === "/" && routeDashboard
+                  ? "location"
+                  : undefined;
+            return (
+              <Link
+                key={path}
+                to={path}
+                aria-current={current}
+                className={current ? "active" : ""}
+              >
+                <span className="nav-icon">
+                  <Icon name={icon as "grid"} />
+                  {path === "/alerts" && count > 0 && (
+                    <span className="nav-count">{count}</span>
+                  )}
+                </span>
+                <span>{label}</span>
+              </Link>
+            );
+          })}
         </nav>
         <div className="header-actions">
           <button
@@ -426,13 +538,8 @@ export default function App() {
           </button>
         </div>
       </header>
-      <main id="main" className="content" tabIndex={-1}>
-        {!online && (
-          <p role="status" className="notice">
-            You are offline. Local calculations and saved data still work in
-            this loaded app. Reloading requires access to the static app.
-          </p>
-        )}
+      <main id="main" className="content" tabIndex={-1} ref={main}>
+        <OfflineNotice online={online} />
         {blocked && (
           <p role="alert" className="error">
             {storageMessage} Clear the local workspace in Settings to enable
@@ -452,124 +559,130 @@ export default function App() {
             </button>
           </div>
         )}
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <Overview
-                guide={<QuickGuide onOpenPractice={openPractice} />}
-                dashboards={state.dashboards}
-                activeId={state.activeDashboardId}
-                hasDraft={!!state.draft}
-                onCreate={create}
-                onSample={openSample}
-                onOpen={(id) => {
-                  patch({ activeDashboardId: id });
-                  navigate(`/dashboards/${id}`);
-                }}
-                onDelete={setDeleteId}
-              />
-            }
-          />
-          <Route
-            path="/dashboards/:dashboardId"
-            element={
-              <DashboardRoute
-                onEdit={edit}
-                onUpdate={update}
-                onReviewSource={setSourceId}
-                onSaveReview={saveReview}
-                onManageAlert={manageAlert}
-                onGuideHelp={(dashboard, lesson) =>
-                  setGuideHelp({
-                    lesson,
-                    scenario:
-                      dashboard.context.scenario === "restaurant"
-                        ? "restaurant"
-                        : "consulting",
-                    path: location.pathname,
-                  })
-                }
-              />
-            }
-          />
-          <Route
-            path="/dashboards/:dashboardId/edit"
-            element={<Navigate to="/" replace />}
-          />
-          <Route
-            path="/onboarding/:step"
-            element={
-              <Suspense
-                fallback={
-                  <p className="panel" role="status">
-                    Opening dashboard setup…
-                  </p>
-                }
-              >
-                <Creation />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/sources"
-            element={
-              <SourcesView
-                sources={sources}
-                onCreate={create}
-                onDelete={deleteSource}
-                onReplace={replace}
-                freshnessDays={state.freshnessDays}
-                interfaceSounds={state.interfaceSounds}
-              />
-            }
-          />
-          <Route
-            path="/alerts"
-            element={
-              <AlertsView
-                dashboards={state.dashboards}
-                onRecover={(dashboard, kind) =>
-                  edit(dashboard, kind === "source" ? "upload" : "mapping")
-                }
-                onReviewSource={setSourceId}
-                onSaveReview={saveReview}
-                onManageAlert={manageAlert}
-              />
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <SettingsView
-                theme={state.theme}
-                interfaceSounds={state.interfaceSounds}
-                onInterfaceSounds={(interfaceSounds) =>
-                  patch({ interfaceSounds })
-                }
-                onTheme={(theme) => patch({ theme })}
-                onClear={() => {
-                  if (clear()) navigate("/");
-                }}
-                storageMessage={storageMessage}
-                freshnessDays={state.freshnessDays}
-                onFreshnessChange={(days) =>
-                  patch((latest) => ({
-                    freshnessDays: days,
-                    dashboards: latest.dashboards.map((dashboard) =>
-                      refreshDashboardWarnings(dashboard, days),
-                    ),
-                  }))
-                }
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense
+          fallback={
+            <div className="panel trend-loading" role="status">
+              Opening {pageTitle}…{" "}
+              <span className="trend-skeleton" aria-hidden="true" />
+            </div>
+          }
+        >
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <Overview
+                  guide={<QuickGuide onOpenPractice={openPractice} />}
+                  dashboards={state.dashboards}
+                  activeId={state.activeDashboardId}
+                  hasDraft={!!state.draft}
+                  onCreate={create}
+                  onSample={openSample}
+                  onOpen={(id) => {
+                    patch({ activeDashboardId: id });
+                    navigate(`/dashboards/${id}`);
+                  }}
+                  onDelete={setDeleteId}
+                />
+              }
+            />
+            <Route
+              path="/dashboards/:dashboardId"
+              element={
+                <DashboardRoute
+                  onEdit={edit}
+                  onUpdate={update}
+                  onReviewSource={setSourceId}
+                  onSaveReview={saveReview}
+                  onRecordDecision={saveDecision}
+                  onManageAlert={manageAlert}
+                  onGuideHelp={(dashboard, lesson) =>
+                    setGuideHelp({
+                      lesson,
+                      scenario:
+                        dashboard.context.scenario === "restaurant"
+                          ? "restaurant"
+                          : "consulting",
+                      path: location.pathname,
+                    })
+                  }
+                />
+              }
+            />
+            <Route
+              path="/onboarding/:step"
+              element={
+                <Suspense
+                  fallback={
+                    <p className="panel" role="status">
+                      Opening dashboard setup…
+                    </p>
+                  }
+                >
+                  <Creation />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/sources"
+              element={
+                <SourcesView
+                  sources={sources}
+                  onCreate={create}
+                  onDelete={deleteSource}
+                  onReplace={replace}
+                  freshnessDays={state.freshnessDays}
+                  interfaceSounds={state.interfaceSounds}
+                />
+              }
+            />
+            <Route
+              path="/alerts"
+              element={
+                <AlertsView
+                  dashboards={state.dashboards}
+                  onRecover={(dashboard, kind) =>
+                    edit(dashboard, kind === "source" ? "upload" : "mapping")
+                  }
+                  onReviewSource={setSourceId}
+                  onSaveReview={saveReview}
+                  onManageAlert={manageAlert}
+                />
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <SettingsView
+                  theme={state.theme}
+                  interfaceSounds={state.interfaceSounds}
+                  onInterfaceSounds={(interfaceSounds) =>
+                    patch({ interfaceSounds })
+                  }
+                  onTheme={(theme) => patch({ theme })}
+                  onClear={() => {
+                    if (clear()) navigate("/");
+                  }}
+                  storageMessage={storageMessage}
+                  freshnessDays={state.freshnessDays}
+                  onFreshnessChange={(days) =>
+                    patch((latest) => ({
+                      freshnessDays: days,
+                      dashboards: latest.dashboards.map((dashboard) =>
+                        refreshDashboardWarnings(dashboard, days),
+                      ),
+                    }))
+                  }
+                />
+              }
+            />
+            <Route path="*" element={<MissingPage />} />
+          </Routes>
+        </Suspense>
         {storageMessage.startsWith("Saved") && (
-          <p className="workspace-status" role="status">
-            {storageMessage}
-          </p>
+          <footer className="workspace-status">
+            <span role="status">{storageMessage}</span>
+          </footer>
         )}
       </main>
       <div className="confirmation-region" role="status" aria-atomic="true">
@@ -579,6 +692,7 @@ export default function App() {
             {confirmation.undo && (
               <button
                 className="text-button"
+                ref={undoButton}
                 onClick={() => {
                   const undo = confirmation.undo;
                   if (!undo) return;
@@ -592,6 +706,7 @@ export default function App() {
                       ? "Alert restored."
                       : "Alert restored in this tab.",
                   });
+                  requestAnimationFrame(focusHeading);
                 }}
               >
                 Undo
@@ -604,11 +719,13 @@ export default function App() {
         <GuideHelp {...guideHelp} onClose={() => setGuideHelp(null)} />
       )}
       {source && (
-        <SourceDetails
-          source={source}
-          freshnessDays={state.freshnessDays}
-          onClose={() => setSourceId(null)}
-        />
+        <Suspense fallback={null}>
+          <SourceDetails
+            source={source}
+            freshnessDays={state.freshnessDays}
+            onClose={() => setSourceId(null)}
+          />
+        </Suspense>
       )}
       {openingPhase !== null && (
         <DashboardProcessingDialog
@@ -617,31 +734,6 @@ export default function App() {
           phase={openingPhase}
           onCancel={cancelOpening}
         />
-      )}
-      {alertToDelete && (
-        <Sheet
-          title="Delete this alert?"
-          onClose={() => setAlertToDelete(null)}
-          footer={
-            <div className="actions">
-              <button
-                className="secondary"
-                onClick={() => setAlertToDelete(null)}
-              >
-                Keep alert
-              </button>
-              <button className="danger" onClick={deleteAlert}>
-                Delete alert
-              </button>
-            </div>
-          }
-        >
-          <p>
-            <strong>{alertToDelete.warning.title}</strong> and its follow-up
-            will be removed from this view. The underlying data stays available,
-            and a new alert can appear if the issue changes.
-          </p>
-        </Sheet>
       )}
       {deleteId && (
         <Sheet title="Delete this dashboard?" onClose={() => setDeleteId(null)}>
@@ -687,6 +779,7 @@ function DashboardRoute({
   onUpdate,
   onReviewSource,
   onSaveReview,
+  onRecordDecision,
   onManageAlert,
   onGuideHelp,
 }: {
@@ -694,6 +787,7 @@ function DashboardRoute({
   onUpdate: (d: Dashboard) => void;
   onReviewSource: (id: string) => void;
   onSaveReview: (d: Dashboard, warning: Warning, review: WarningReview) => void;
+  onRecordDecision: (d: Dashboard, entry: DecisionEntry) => void;
   onManageAlert: (d: Dashboard, warning: Warning, action: AlertAction) => void;
   onGuideHelp: (d: Dashboard, lesson: GuideLesson) => void;
 }) {
@@ -710,10 +804,11 @@ function DashboardRoute({
       freshnessDays={state.freshnessDays}
       onReviewSource={onReviewSource}
       onSaveReview={(warning, review) => onSaveReview(d, warning, review)}
+      onRecordDecision={(entry) => onRecordDecision(d, entry)}
       onManageAlert={(warning, action) => onManageAlert(d, warning, action)}
       onGuideHelp={(lesson) => onGuideHelp(d, lesson)}
     />
   ) : (
-    <Navigate to="/" replace />
+    <MissingPage dashboard />
   );
 }

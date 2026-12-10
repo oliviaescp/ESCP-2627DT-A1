@@ -1,8 +1,10 @@
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { formatMetric } from "../domain/calculations";
+import { formatPeriod } from "../domain/dashboardReview";
 import type { Dashboard, KpiResult, Warning } from "../domain/models";
 import { alertStatus, getWarningReview } from "../domain/warningReviews";
+import { decisionLabels } from "./DecisionLog";
 
 function comparisonPhrase(result: KpiResult) {
   const change = result.comparisonChange;
@@ -21,10 +23,14 @@ export function BusinessSummary({
   dashboard,
   onReviewKpi,
   onReviewWarning,
+  onRecordDecision,
+  onViewDecision,
 }: {
   dashboard: Dashboard;
   onReviewKpi: (result: KpiResult) => void;
   onReviewWarning: (warning: Warning) => void;
+  onRecordDecision: (result?: KpiResult) => void;
+  onViewDecision: () => void;
 }) {
   const available = dashboard.kpiResults.filter(
     (result) => result.value !== undefined,
@@ -39,7 +45,6 @@ export function BusinessSummary({
       result !== review &&
       (result.status === "critical" || result.status === "watch"),
   ).length;
-  const missing = dashboard.kpiResults.length - available.length;
   const alertState = (warning: Warning) =>
     alertStatus(getWarningReview(dashboard, warning));
   const reviewWarning =
@@ -62,11 +67,27 @@ export function BusinessSummary({
     sourceWarnings.find(
       (warning) => warning.ruleKey === "conflicting-source",
     ) ?? sourceWarnings.find((warning) => warning.ruleKey === "stale-source");
-  const sample =
-    dashboard.sources.length > 0 &&
-    dashboard.sources.every((source) => source.isSample);
+  const sample = dashboard.sources.some((source) => source.isSample);
+  const dataLabel = sample
+    ? dashboard.sources.every((source) => source.isSample)
+      ? "Sample data"
+      : "Includes sample data"
+    : dashboard.sources.length
+      ? "Local uploads"
+      : "No sources";
+  const latestDecision = dashboard.decisions?.[0];
   const evidence = review ?? lead;
   const hasSupportingMetric = Boolean(lead && review && lead !== review);
+  const reviewFirst = Boolean(
+    evidence && review && !targetAlertClosed && !sourceWarning,
+  );
+  const sources = [
+    ...new Set(
+      evidence?.sourceReferences
+        .filter(({ rowCount }) => rowCount > 0)
+        .map(({ sourceName }) => sourceName),
+    ),
+  ];
 
   return (
     <section
@@ -80,8 +101,14 @@ export function BusinessSummary({
         <div>
           <h2 id="business-summary-title">AI summary</h2>
         </div>
-        {sample && <Badge>Sample data</Badge>}
+        <Badge>{dataLabel}</Badge>
       </div>
+      <p className="summary-goal">
+        <span>Decision goal</span>
+        <strong>
+          {dashboard.context.goal || "Review this dashboard’s results"}
+        </strong>
+      </p>
       <div
         className={
           hasSupportingMetric
@@ -129,12 +156,6 @@ export function BusinessSummary({
                   thresholds.
                 </p>
               )}
-            {missing > 0 && (
-              <p className="summary-note">
-                {missing} {missing === 1 ? "KPI is" : "KPIs are"} unavailable in
-                this view.
-              </p>
-            )}
           </>
         ) : (
           <p className="business-summary-lead">
@@ -153,26 +174,60 @@ export function BusinessSummary({
           </p>
         )}
       </div>
-      {(evidence || sourceWarning) && (
-        <div className="actions summary-actions">
-          {evidence && (
-            <button
-              className="text-button"
-              onClick={() => onReviewKpi(evidence)}
-            >
-              Review {evidence.name} <Icon name="arrow" size={16} />
-            </button>
-          )}
-          {sourceWarning && (
-            <button
-              className="text-button"
-              onClick={() => onReviewWarning(sourceWarning)}
-            >
-              Check source warning <Icon name="chevron" size={16} />
-            </button>
-          )}
-        </div>
-      )}
+      <ul className="summary-facts" aria-label="Reporting and evidence details">
+        <li>{formatPeriod(dashboard.dateRange)}</li>
+        <li>
+          {available.length} of {dashboard.kpiResults.length} KPIs available
+        </li>
+        {sources.length > 0 && (
+          <li>
+            Source: {sources[0]}
+            {sources.length > 1 && ` +${sources.length - 1} more`}
+          </li>
+        )}
+        <li>
+          Updated{" "}
+          <time dateTime={dashboard.updatedAt}>
+            {new Date(dashboard.updatedAt).toLocaleString(undefined, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+          </time>
+        </li>
+      </ul>
+      <div className="actions summary-actions">
+        {sourceWarning && (
+          <button
+            className="primary"
+            onClick={() => onReviewWarning(sourceWarning)}
+          >
+            Check source warning <Icon name="chevron" size={16} />
+          </button>
+        )}
+        {evidence && (
+          <button
+            className={reviewFirst ? "primary" : "text-button"}
+            onClick={() => onReviewKpi(evidence)}
+          >
+            Review {evidence.name} <Icon name="arrow" size={16} />
+          </button>
+        )}
+        <button
+          className={
+            reviewFirst || sourceWarning || !evidence
+              ? "text-button"
+              : "primary"
+          }
+          onClick={() => onRecordDecision(evidence)}
+        >
+          Record decision
+        </button>
+        {latestDecision && (
+          <button className="text-button" onClick={onViewDecision}>
+            View decision log · {decisionLabels[latestDecision.outcome]}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
