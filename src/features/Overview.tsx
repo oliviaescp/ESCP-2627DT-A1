@@ -100,6 +100,7 @@ export function Overview({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"recent" | "name">("recent");
   const search = useRef<HTMLInputElement>(null);
+  const setupLabel = hasDraft ? "Dashboard setup" : "Create custom dashboard";
   const sampleActions = (
     <div className="sample-actions">
       <button
@@ -144,7 +145,7 @@ export function Overview({
           <SamplePreview />
           <div className="welcome-action">
             <button className="primary" onClick={onCreate}>
-              {hasDraft ? "Resume dashboard setup" : "Create custom dashboard"}
+              {setupLabel}
               <Icon name="arrow" />
             </button>
           </div>
@@ -188,7 +189,7 @@ export function Overview({
         </div>
         <button className="secondary" onClick={onCreate}>
           <Icon name="plus" />{" "}
-          {hasDraft ? "Resume saved setup" : "Create custom dashboard"}
+          {setupLabel}
         </button>
       </header>
       {showSearch && (
