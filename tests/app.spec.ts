@@ -499,8 +499,8 @@ test("building a custom dashboard can return to confirmed mapping", async ({
   await expect(building).toHaveCount(0);
   await expect(generate).toBeEnabled();
 
+  await page.clock.resume();
   await generate.click();
-  await page.clock.runFor(1300);
   await expect(
     page.getByRole("heading", { name: "Northstar Kitchen", level: 1 }),
   ).toBeVisible();

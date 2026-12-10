@@ -34,9 +34,9 @@ function SamplePreview() {
         {latest &&
           ` · ${month.format(new Date(latest.date))} ${latest.date.slice(0, 4)}`}
       </p>
-      <p className="sample-value">
+      <data className="sample-value" value={latest?.value ?? ""}>
         {formatMetric(latest?.value, result.unit, true)}
-      </p>
+      </data>
       <ul className="sample-chart" aria-label="Monthly revenue by month">
         {result.series.map(({ date, value }) => {
           const label = month.format(new Date(date));

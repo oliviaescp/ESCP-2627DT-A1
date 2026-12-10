@@ -318,7 +318,7 @@ svg {
   max-width: 100%;
   padding: 4px 8px;
   border-radius: 30px;
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -1089,6 +1089,7 @@ code {
   color: #d2defa;
 }
 .sample-preview .sample-value {
+  display: block;
   font-size: clamp(2.15rem, 5vw, 3.65rem);
   font-variant-numeric: tabular-nums;
   color: #f7f9ff;
@@ -1109,7 +1110,7 @@ code {
 .sample-chart li {
   min-width: 0;
   text-align: center;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
 }
 .sample-bar-track {
   display: flex;
